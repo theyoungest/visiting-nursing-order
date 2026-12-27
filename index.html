@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>방문간호지시서(의사·한의사용)</title>
+<link rel="icon" href="data:,">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="방문간호지시서(의사·한의사용)">
@@ -759,6 +760,14 @@ details[open] .chev { transform: rotate(180deg); }
   white-space: nowrap;
 }
 .sticky-inner-3 .btn-bar-primary { flex: 1.12; }
+.sticky-inner-4 .btn-bar-secondary,
+.sticky-inner-4 .btn-bar-primary {
+  font-size: 14.5px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.sticky-inner-4 .btn-bar-clear { flex: 0.82; }
+.sticky-inner-4 .btn-bar-primary { flex: 1.15; }
 .btn-bar-secondary,
 .btn-bar-primary {
   appearance: none;
@@ -773,6 +782,7 @@ details[open] .chev { transform: rotate(180deg); }
   transition: transform 120ms ease-out, opacity 120ms ease-out;
 }
 .btn-bar-secondary { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+.btn-bar-secondary.btn-bar-clear { background: var(--err-bg); color: var(--err); box-shadow: none; }
 .btn-bar-primary { background: var(--key); color: var(--on-key); flex: 1.35; }
 .btn-bar-secondary:active, .btn-bar-primary:active { transform: scale(.98); }
 .btn-bar-primary:disabled { opacity: .55; }
@@ -1555,17 +1565,15 @@ details[open] .chev { transform: rotate(180deg); }
     <p class="hint" id="doctorHint" style="margin-top: 8px;">설정 → '작성 의사 정보'에서 의사를 등록하면 성명·면허번호·서명이 한 번에 적용됩니다. 등록된 의사가 없으면 위 칸에 직접 입력하세요.</p>
   </section>
 
-  <div class="clear-row">
-    <button type="button" class="btn-danger-soft" id="btnClear">입력 내용 전체 지우기</button>
-  </div>
   <p class="footer-note">모든 처리는 이 아이폰 브라우저 안에서만 이루어집니다(서버 전송 없음).<br>주민등록번호는 저장되지 않습니다.</p>
 </div>
 
 <div class="sticky-bar">
-  <div class="sticky-inner sticky-inner-3">
+  <div class="sticky-inner sticky-inner-4">
+    <button type="button" class="btn-bar-secondary btn-bar-clear" id="btnClear">초기화</button>
     <button type="button" class="btn-bar-secondary" id="btnPreview">미리보기</button>
-    <button type="button" class="btn-bar-secondary" id="btnShareImg">이미지 공유</button>
-    <button type="button" class="btn-bar-primary" id="btnShare">PDF 공유</button>
+    <button type="button" class="btn-bar-secondary" id="btnShareImg">이미지</button>
+    <button type="button" class="btn-bar-primary" id="btnShare">PDF</button>
   </div>
 </div>
 
@@ -1825,7 +1833,9 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   var PAIR_LAYOUT_FIELDS = [['treatment_order', 'treatment_test']];
 
   var GRADES = ['1등급', '2등급', '3등급', '4등급', '5등급', '인지지원등급'];
-  var TREAT_CHIPS = ['욕창예방', '욕창드레싱', '체위변경', '배변관리', '도뇨관리', '구축예방운동', '포괄적재활운동', '관절가동운동', '인지훈련', '투약관리', '영양·수분관리', '구강위생'];
+  var TREAT_CHIPS = ['욕창예방', '욕창드레싱', '체위변경', '배변관리', '배뇨관리', '구축예방운동', '포괄적재활운동', '관절가동운동', '인지훈련', '투약관리', '영양·수분관리', '구강위생'];
+  // 옛 표기 호환 전용: 예전 의뢰 문구·저장 초안에 남은 '도뇨관리'를 '배뇨관리'로 읽는다(UI·출력에는 쓰지 않음)
+  var TREAT_LEGACY = { '도뇨관리': '배뇨관리' };
   var TEST_CHIPS = ['V/S', '혈압 체크', 'BST 측정', '혈당 체크', '체온', '체중', '산소포화도'];
   var TEST_EXCLUSIVE = {
     'V/S': ['혈압 체크'],
@@ -2560,10 +2570,12 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     } catch (e) {}
   }
-  // 예전 버전 초안/값 호환: 'L1234567890' → '1234567890', '16Fr' → '16', '주 2회' → [주, 2]
+  // 예전 버전 초안/값 호환: 'L1234567890' → '1234567890', '16Fr' → '16', '주 2회' → [주, 2], '도뇨관리' → '배뇨관리'
   function normalizeLoadedInputs() {
     var ltc = $('fLtcNo');
     if (ltc) ltc.value = digitsOnly(ltc.value, 10);
+    var to = $('fTreatmentOrder');
+    if (to) to.value = normalizeTreatLegacy(to.value);
     ['fGastrostomySize', 'fCatheterSize', 'fTracheostomySize'].forEach(function (id) {
       var el = $(id); if (el) el.value = digitsOnly(el.value, 3);
     });
@@ -2745,6 +2757,13 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
   function tokEq(a, b) {
     return String(a).replace(/\s+/g, '').toLowerCase() === String(b).replace(/\s+/g, '').toLowerCase();
+  }
+  function normalizeTreatLegacy(text) {
+    var out = String(text == null ? '' : text);
+    Object.keys(TREAT_LEGACY).forEach(function (k) {
+      if (out.indexOf(k) >= 0) out = out.split(k).join(TREAT_LEGACY[k]);
+    });
+    return out;
   }
   function toggleChipToken(textarea, token, exclusive) {
     var arr = getTokens(textarea.value);
@@ -4429,6 +4448,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
         var iv = digitsOnly(im[1], 2);
         if (iv) { $('fVisitInterval').value = iv; count++; }
       }
+      orderText = normalizeTreatLegacy(orderText);
       if (orderText) { $('fTreatmentOrder').value = orderText; count++; }
     }
 
