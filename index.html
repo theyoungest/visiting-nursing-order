@@ -1155,6 +1155,54 @@ details[open] .chev { transform: rotate(180deg); }
   -webkit-user-select: none;
 }
 
+/* ---------- autopaste card (의뢰 문구 붙여넣기) ---------- */
+.autopaste-card .section-hint { white-space: nowrap; }
+.autopaste-desc {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--quiet);
+  line-height: 1.55;
+}
+.autopaste-card textarea {
+  min-height: 96px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.autopaste-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.autopaste-actions .btn-soft {
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.autopaste-actions .btn-solid {
+  flex: 1 1 auto;
+  min-height: 46px;
+  border-radius: 14px;
+  font-size: 14.5px;
+}
+
+/* ---------- settings clinic address 3-step (시·도 / 시·군·구 / 상세주소) ---------- */
+.addr-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.addr-grid select {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.addr-grid select:disabled { color: var(--faint); cursor: default; opacity: 1; }
+
 </style>
 </head>
 <body>
@@ -1207,6 +1255,21 @@ details[open] .chev { transform: rotate(180deg); }
       <span class="dash">-</span>
       <input type="text" id="fIssueSeq" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="0041" aria-label="일련번호 4자리">
     </div>
+  </section>
+
+  <section class="card autopaste-card" id="autopasteCard">
+    <div class="section-head">
+      <h2 class="section-title">의뢰 문구 붙여넣기</h2>
+      <span class="section-hint">방문간호센터 의뢰 문자 → 자동 입력</span>
+    </div>
+    <p class="autopaste-desc">방문간호센터에서 받은 의뢰 문구를 그대로 붙여넣고 <b>[자동 입력]</b>을 누르면 수급자 정보·지시 요청이 채워집니다. 발급번호·의료기관·작성 의사·발급일은 그대로 유지됩니다.</p>
+    <textarea id="fPasteText" rows="4" placeholder="안녕하세요. ○○방문간호센터입니다. 방문간호지시서 의뢰드립니다. …" aria-label="의뢰 문구 붙여넣기" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    <div class="autopaste-actions">
+      <button type="button" class="btn-soft" id="btnPasteClip">클립보드 붙여넣기</button>
+      <button type="button" class="btn-solid" id="btnPasteApply">자동 입력</button>
+      <button type="button" class="btn-soft" id="btnPasteClear">지우기</button>
+    </div>
+    <p class="hint">주민등록번호는 기기에 저장되지 않습니다. 연락처·주소는 오더에 칸이 없어 건너뜁니다. 자동 입력 후 붙여넣은 문구는 지워집니다.</p>
   </section>
 
   <section class="card">
@@ -1565,10 +1628,14 @@ details[open] .chev { transform: rotate(180deg); }
             </div>
           </div>
         </div>
-        <label class="field">
-          <span class="field-label">의료기관 주소</span>
-          <input type="text" id="sClinicAddress" autocomplete="off" placeholder="도로명 주소">
-        </label>
+        <div class="field">
+          <span class="field-label">의료기관 주소 <span class="field-hint">시·도 → 시·군·구 → 상세주소</span></span>
+          <div class="addr-grid">
+            <select id="sClinicSido" aria-label="의료기관 주소 시·도"><option value="">시·도 선택</option></select>
+            <select id="sClinicSigungu" aria-label="의료기관 주소 시·군·구" disabled><option value="">시·도 먼저 선택</option></select>
+          </div>
+          <input type="text" id="sClinicAddress" autocomplete="off" placeholder="상세주소 (도로명 · 번지)">
+        </div>
         <p class="hint" style="margin-top: 0;">저장하면 발급번호 앞자리(요양기관기호)와 PDF의 의료기관 칸에 자동으로 반영됩니다.</p>
       </div>
 
@@ -1717,7 +1784,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   var DB_NAME = 'nursing_order_web_v1';
   var DB_STORE = 'templates';
 
-  var EMPTY_CLINIC = { name: '', code: '', phone: '', fax: '', address: '' };
+  var EMPTY_CLINIC = { name: '', code: '', phone: '', fax: '', address: '', addrSido: '', addrSigungu: '', addrDetail: '' };
   var EMPTY_DOCTOR = { name: '', license: '' };
 
   // 앱에 내장된 빈 서식(요양기관·의사 정보 없음)
@@ -2124,6 +2191,137 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     scheduleDraftSave();
   }
 
+  /* ---------------- 의료기관 주소 3단 (시·도 → 시·군·구 → 상세주소) ---------------- */
+  /* 2026-12-27 현행 행정구역: 16개 시·도, 하위 시·군·구 256개(일반구 분할 포함, 세종은 해당 없음 1)
+     - 전남광주통합특별시(2026-07-01 통합) / 인천 9구 2군(2026-07-01 개편) / 부천 3구(2024-01) / 화성 4구(2026-02) 반영 */
+  var REGIONS = [
+    ['서울특별시', ['종로구', '중구', '용산구', '성동구', '광진구', '동대문구', '중랑구', '성북구', '강북구', '도봉구', '노원구', '은평구', '서대문구', '마포구', '양천구', '강서구', '구로구', '금천구', '영등포구', '동작구', '관악구', '서초구', '강남구', '송파구', '강동구']],
+    ['부산광역시', ['중구', '서구', '동구', '영도구', '부산진구', '동래구', '남구', '북구', '강서구', '해운대구', '사하구', '금정구', '연제구', '수영구', '사상구', '기장군']],
+    ['대구광역시', ['중구', '동구', '서구', '남구', '북구', '수성구', '달서구', '달성군', '군위군']],
+    ['인천광역시', ['제물포구', '영종구', '미추홀구', '연수구', '남동구', '부평구', '계양구', '서해구', '검단구', '강화군', '옹진군']],
+    ['대전광역시', ['동구', '중구', '서구', '유성구', '대덕구']],
+    ['울산광역시', ['중구', '남구', '동구', '북구', '울주군']],
+    ['세종특별자치시', []],
+    ['경기도', ['수원시 장안구', '수원시 권선구', '수원시 팔달구', '수원시 영통구', '성남시 수정구', '성남시 중원구', '성남시 분당구', '의정부시', '안양시 만안구', '안양시 동안구', '부천시 원미구', '부천시 소사구', '부천시 오정구', '광명시', '평택시', '동두천시', '안산시 상록구', '안산시 단원구', '고양시 덕양구', '고양시 일산동구', '고양시 일산서구', '과천시', '구리시', '남양주시', '오산시', '시흥시', '군포시', '의왕시', '하남시', '용인시 처인구', '용인시 기흥구', '용인시 수지구', '파주시', '이천시', '안성시', '김포시', '화성시 만세구', '화성시 효행구', '화성시 병점구', '화성시 동탄구', '광주시', '양주시', '포천시', '여주시', '연천군', '가평군', '양평군']],
+    ['강원특별자치도', ['춘천시', '원주시', '강릉시', '동해시', '태백시', '속초시', '삼척시', '홍천군', '횡성군', '영월군', '평창군', '정선군', '철원군', '화천군', '양구군', '인제군', '고성군', '양양군']],
+    ['충청북도', ['청주시 상당구', '청주시 서원구', '청주시 흥덕구', '청주시 청원구', '충주시', '제천시', '보은군', '옥천군', '영동군', '증평군', '진천군', '괴산군', '음성군', '단양군']],
+    ['충청남도', ['천안시 동남구', '천안시 서북구', '공주시', '보령시', '아산시', '서산시', '논산시', '계룡시', '당진시', '금산군', '부여군', '서천군', '청양군', '홍성군', '예산군', '태안군']],
+    ['전북특별자치도', ['전주시 완산구', '전주시 덕진구', '군산시', '익산시', '정읍시', '남원시', '김제시', '완주군', '진안군', '무주군', '장수군', '임실군', '순창군', '고창군', '부안군']],
+    ['전남광주통합특별시', ['목포시', '여수시', '순천시', '나주시', '광양시', '동구', '서구', '남구', '북구', '광산구', '담양군', '곡성군', '구례군', '고흥군', '보성군', '화순군', '장흥군', '강진군', '해남군', '영암군', '무안군', '함평군', '영광군', '장성군', '완도군', '진도군', '신안군']],
+    ['경상북도', ['포항시 남구', '포항시 북구', '경주시', '김천시', '안동시', '구미시', '영주시', '영천시', '상주시', '문경시', '경산시', '의성군', '청송군', '영양군', '영덕군', '청도군', '고령군', '성주군', '칠곡군', '예천군', '봉화군', '울진군', '울릉군']],
+    ['경상남도', ['창원시 의창구', '창원시 성산구', '창원시 마산합포구', '창원시 마산회원구', '창원시 진해구', '진주시', '통영시', '사천시', '김해시', '밀양시', '거제시', '양산시', '의령군', '함안군', '창녕군', '고성군', '남해군', '하동군', '산청군', '함양군', '거창군', '합천군']],
+    ['제주특별자치도', ['제주시', '서귀포시']]
+  ];
+  var SIDO_PLACEHOLDER = '시·도 먼저 선택';
+  function regionChildren(sido) {
+    for (var i = 0; i < REGIONS.length; i++) {
+      if (REGIONS[i][0] === sido) return REGIONS[i][1];
+    }
+    return null;
+  }
+  function buildClinicSidoSelect() {
+    var sel = $('sClinicSido');
+    if (!sel) return;
+    sel.replaceChildren();
+    var o0 = document.createElement('option');
+    o0.value = '';
+    o0.textContent = '시·도 선택';
+    sel.appendChild(o0);
+    REGIONS.forEach(function (r) {
+      var o = document.createElement('option');
+      o.value = r[0];
+      o.textContent = r[0];
+      sel.appendChild(o);
+    });
+    fillClinicSigungu('');
+  }
+  function fillClinicSigungu(sido, preselect) {
+    var sel = $('sClinicSigungu');
+    if (!sel) return;
+    sel.replaceChildren();
+    var kids = regionChildren(sido || '');
+    var o = document.createElement('option');
+    o.value = '';
+    if (kids === null) {
+      o.textContent = SIDO_PLACEHOLDER;
+      sel.appendChild(o);
+      sel.disabled = true;
+      return;
+    }
+    if (!kids.length) {
+      o.textContent = '해당 없음';
+      sel.appendChild(o);
+      sel.disabled = true;
+      return;
+    }
+    o.textContent = '시·군·구 선택';
+    sel.appendChild(o);
+    kids.forEach(function (k) {
+      var c = document.createElement('option');
+      c.value = k;
+      c.textContent = k;
+      sel.appendChild(c);
+    });
+    sel.disabled = false;
+    sel.value = (preselect && kids.indexOf(preselect) >= 0) ? preselect : '';
+  }
+  // 예전 평문 주소('시·도 시·군·구 상세주소')에서 시·도/시·군·구를 앞부분 매칭으로 분리한다.
+  // 매칭되지 않으면 전체를 상세주소로 둔다(데이터 유실 방지).
+  function splitLegacyClinicAddress(addr) {
+    var s = String(addr || '').trim();
+    var out = { sido: '', sigungu: '', detail: s };
+    if (!s) { out.detail = ''; return out; }
+    for (var i = 0; i < REGIONS.length; i++) {
+      var sido = REGIONS[i][0];
+      if (s.indexOf(sido) !== 0) continue;
+      var rest = s.slice(sido.length).trim();
+      out.sido = sido;
+      out.sigungu = '';
+      out.detail = rest;
+      var kids = REGIONS[i][1];
+      for (var j = 0; j < kids.length; j++) {
+        var kg = kids[j];
+        if (rest.indexOf(kg) === 0) {
+          out.sigungu = kg;
+          out.detail = rest.slice(kg.length).trim();
+          break;
+        }
+      }
+      break;
+    }
+    return out;
+  }
+  function setClinicAddressFields(clinic) {
+    var c = clinic || {};
+    var sido = c.addrSido || '';
+    var sigungu = c.addrSigungu || '';
+    var detail = (c.addrDetail === undefined || c.addrDetail === null) ? '' : String(c.addrDetail);
+    if (regionChildren(sido) === null) {
+      var sp = splitLegacyClinicAddress(c.address || '');
+      sido = sp.sido;
+      sigungu = sp.sigungu;
+      detail = sp.detail;
+    }
+    $('sClinicSido').value = sido || '';
+    fillClinicSigungu(sido || '', sigungu || '');
+    $('sClinicAddress').value = detail || '';
+  }
+  function readClinicAddressFields() {
+    var sido = $('sClinicSido') ? $('sClinicSido').value : '';
+    var sigungu = ($('sClinicSigungu') && !$('sClinicSigungu').disabled) ? $('sClinicSigungu').value : '';
+    var detail = ($('sClinicAddress').value || '').trim();
+    var parts = [];
+    if (sido) parts.push(sido);
+    if (sido && sigungu) parts.push(sigungu);
+    if (detail) parts.push(detail);
+    return {
+      sido: sido,
+      sigungu: sido ? sigungu : '',
+      detail: detail,
+      address: parts.join(' ')
+    };
+  }
+
   /* ---------------- storage ---------------- */
   function loadSettings() {
     var raw = null;
@@ -2176,7 +2374,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     $('sClinicFax1').value = sf[0];
     $('sClinicFax2').value = sf[1];
     $('sClinicFax3').value = sf[2];
-    $('sClinicAddress').value = settings.clinic.address || '';
+    // 3단 주소 복원: addrSido/addrSigungu/addrDetail 우선, 없으면 기존 평문 address에서 앞부분 매칭으로 분리
+    setClinicAddressFields(settings.clinic);
     $('sDoctorName').value = '';
     $('sDoctorLicense').value = '';
   }
@@ -2187,12 +2386,17 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   function readSettingsInputs() {
     var code = ($('sClinicCode').value || '').replace(/\D/g, '').slice(0, 12);
     if (code !== $('sClinicCode').value) $('sClinicCode').value = code;
+    var addr = readClinicAddressFields();
     settings.clinic = {
       name: $('sClinicName').value.trim(),
       code: code,
       phone: joinTel($('sClinicPhone1').value, $('sClinicPhone2').value, $('sClinicPhone3').value),
       fax: joinTel($('sClinicFax1').value, $('sClinicFax2').value, $('sClinicFax3').value),
-      address: $('sClinicAddress').value.trim()
+      // PDF·미리보기·이미지 공유와 호환되는 평문 주소 + 재오픈 복원용 3칸 값
+      address: addr.address,
+      addrSido: addr.sido,
+      addrSigungu: addr.sigungu,
+      addrDetail: addr.detail
     };
   }
 
@@ -3763,7 +3967,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       }
       var canShareFiles = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
       if (canShareFiles) {
-        return navigator.share({ files: [file], title: res.fileName }).then(function () {
+        // iOS Safari는 files와 title을 함께 넘기면 title을 별도 공유 항목으로 세어 "항목 2개"로 표시한다 → files만 전달
+        return navigator.share({ files: [file] }).then(function () {
           toast('공유시트를 열었습니다');
         }).catch(function (err) {
           if (err && err.name === 'AbortError') return;
@@ -3912,7 +4117,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
         }
         var canShareFiles = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
         if (canShareFiles) {
-          return navigator.share({ files: [file], title: fileName }).then(function () {
+          // iOS Safari "항목 2개" 방지: files만 전달
+          return navigator.share({ files: [file] }).then(function () {
             toast('공유시트를 열었습니다');
           }).catch(function (err) {
             if (err && err.name === 'AbortError') return;
@@ -3931,6 +4137,377 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     }).then(function () {
       setBusy(false);
     });
+  }
+
+  /* ---------------- 의뢰 문구 붙여넣기 자동 입력 ---------------- */
+  // 방문간호센터용 의뢰서(nursing_order_request_web)가 만드는 고정 "항목: 값" 문구를 파싱해
+  // 수급자 정보·지시 요청 칸을 한 번에 채운다. 발급번호·의료기관·작성 의사·발급일은 건드리지 않는다.
+  var PASTE_KEYS = {
+    '성명': 'name',
+    '주민등록번호': 'rrn',
+    '장기요양인정번호': 'ltc',
+    '장기요양등급': 'grade',
+    '연락처': 'skip',
+    '주소': 'skip',
+    '방문여부': 'visit',
+    '본인부담금': 'copay',
+    '질병명': 'disease',
+    '상태/주호소': 'status',
+    '필요처치처방': 'order',
+    '필요처치검사': 'test',
+    '주사/투약': 'injection',
+    '교육/상담/의뢰': 'education',
+    '투여중인약제': 'medication',
+    '필요서비스': 'services',
+    '욕창소독': 'pu',
+    '기타': 'other'
+  };
+
+  function parseRequestLine(line) {
+    var s = String(line == null ? '' : line).replace(/\r/g, '').trim();
+    if (!s) return null;
+    s = s.replace(/^[-•·*▪◦]\s*/, '');
+    var m = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(s);
+    if (!m) return null;
+    var key = m[1].replace(/\s+/g, '');
+    if (!Object.prototype.hasOwnProperty.call(PASTE_KEYS, key)) return null;
+    return { key: key, field: PASTE_KEYS[key], val: m[2].trim() };
+  }
+
+  // 괄호 안의 쉼표는 구분자로 보지 않고 나눈다. 예: "외과적 상처 소독(우측 발등, 3회/주)" → 1개 항목 유지
+  function splitTopLevelCommas(text) {
+    var out = [], cur = '', depth = 0;
+    var s = String(text == null ? '' : text);
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c === '(' || c === '（') depth++;
+      else if (c === ')' || c === '）') { if (depth > 0) depth--; }
+      if ((c === ',' || c === '，') && depth === 0) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = '';
+        continue;
+      }
+      cur += c;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+
+  function firstParenContent(text) {
+    var m = /[\(（]([^()（）]*)[\)）]/.exec(String(text == null ? '' : text));
+    return m ? m[1].trim() : '';
+  }
+
+  function matchGrade(raw) {
+    var s = String(raw == null ? '' : raw).replace(/\s+/g, '');
+    if (!s) return '';
+    if (GRADES.indexOf(s) >= 0) return s;
+    if (s === '인지지원') return '인지지원등급';
+    var m = /^([1-5])등급/.exec(s);
+    if (m) return m[1] + '등급';
+    return '';
+  }
+
+  function matchCopay(raw) {
+    var s = String(raw == null ? '' : raw).replace(/\s+/g, '');
+    if (!s) return '';
+    if (s.indexOf('일반') >= 0) return 'general';
+    if (s.indexOf('저소득') >= 0 || s.indexOf('생계곤란') >= 0) return 'low';
+    if (s.indexOf('의료급여') >= 0) return s.indexOf('면제') >= 0 ? 'aid_exempt' : 'aid_other';
+    if (s.indexOf('면제') >= 0) return 'aid_exempt';
+    return '';
+  }
+
+  // 위삽입관·소변배출관·기관지절개관: "16Fr(교환 30일)" → 사이즈 16 / 교환주기 30 (Fr·일 제거, 숫자만)
+  function applyTubeDetail(raw, sizeId, intervalId) {
+    var sz = /(\d+)\s*Fr/i.exec(raw);
+    var iv = /교환\s*(\d+)\s*일/.exec(raw) || /[\(（]\s*(\d+)\s*일\s*[\)）]/.exec(raw);
+    if (sz) $(sizeId).value = digitsOnly(sz[1], 3);
+    if (iv) $(intervalId).value = digitsOnly(iv[1], 3);
+  }
+
+  // 필요서비스 목록 항목 1개를 체크박스·세부칸에 반영한다. 반영되면 true.
+  function applyServiceItem(item) {
+    var raw = String(item == null ? '' : item).trim();
+    if (!raw) return false;
+    var compact = raw.replace(/\s+/g, '');
+    function chk(id) { var el = $(id); if (el) el.checked = true; }
+    if (compact.indexOf('일반식') === 0) {
+      chk('svc_nutrition_regular');
+      return true;
+    }
+    if (compact.indexOf('특별식') === 0) {
+      chk('svc_nutrition_special');
+      var sp = firstParenContent(raw);
+      if (sp) $('fNutritionSpecial').value = sp;
+      return true;
+    }
+    if (compact.indexOf('튜브영양공급') === 0) {
+      chk('svc_tube_feeding');
+      var cc = /(\d[\d,]*)\s*(?:㏄|cc|CC|㎖|ml)\s*\/\s*일/i.exec(raw);
+      var kc = /(\d[\d,]*)\s*(?:㎈|kcal|KCAL|칼로리)\s*\/\s*일/i.exec(raw);
+      if (cc) $('fTubeCc').value = digitsOnly(cc[1].replace(/,/g, ''), 5);
+      if (kc) $('fTubeKcal').value = digitsOnly(kc[1].replace(/,/g, ''), 5);
+      return true;
+    }
+    if (compact.indexOf('비위관') === 0) {
+      chk('svc_ng_tube');
+      return true;
+    }
+    if (compact.indexOf('위삽입관') === 0) {
+      chk('svc_gastrostomy');
+      applyTubeDetail(raw, 'fGastrostomySize', 'fGastrostomyInterval');
+      return true;
+    }
+    if (compact.indexOf('소변배출관') === 0 || compact.indexOf('방광창냄술') === 0 || compact.indexOf('CIC') === 0) {
+      chk('svc_urinary_catheter');
+      applyTubeDetail(raw, 'fCatheterSize', 'fCatheterInterval');
+      return true;
+    }
+    if (compact.indexOf('방광세척') === 0) { chk('svc_bladder_irrigation'); return true; }
+    if (compact.indexOf('방광훈련') === 0) { chk('svc_bladder_training'); return true; }
+    if (compact.indexOf('요루관리') === 0) { chk('svc_urostomy'); return true; }
+    if (compact.indexOf('인공항문') === 0) { chk('svc_colostomy'); return true; }
+    if (compact.indexOf('인공방광') === 0) { chk('svc_artificial_bladder'); return true; }
+    if (compact.indexOf('산소') === 0) {
+      chk('svc_oxygen');
+      var of = /산소\s*(\d+)\s*(?:ℓ|L|l)\s*\/\s*min/i.exec(raw);
+      if (of) $('fOxygenFlow').value = digitsOnly(of[1], 3);
+      return true;
+    }
+    if (compact.indexOf('기관지절개관') === 0) {
+      chk('svc_tracheostomy');
+      applyTubeDetail(raw, 'fTracheostomySize', 'fTracheostomyInterval');
+      return true;
+    }
+    if (compact.indexOf('인공호흡기') === 0) { chk('svc_ventilator'); return true; }
+    if (compact.indexOf('흡인') === 0) { chk('svc_suction'); return true; }
+    if (compact.indexOf('외과적상처소독') === 0 || compact.indexOf('상처소독') === 0) {
+      chk('svc_wound_dressing');
+      var inner = firstParenContent(raw);
+      splitTopLevelCommas(inner).forEach(function (part) {
+        var fm = /(\d+)\s*회\s*\/\s*주/.exec(part);
+        if (fm) $('fWoundFrequency').value = digitsOnly(fm[1], 3);
+        else $('fWoundSite').value = part.trim();
+      });
+      return true;
+    }
+    if (compact.indexOf('봉합사제거') === 0) {
+      chk('svc_suture_removal');
+      var inn = firstParenContent(raw) || raw;
+      var mo = /(\d+)\s*월/.exec(inn);
+      var dy = /(\d+)\s*일/.exec(inn);
+      if (mo) $('fSutureMonth').value = digitsOnly(mo[1], 2);
+      if (dy) $('fSutureDay').value = digitsOnly(dy[1], 2);
+      return true;
+    }
+    return false;
+  }
+
+  // 필요처치검사: V/S ↔ 혈압 체크, BST 측정 ↔ 혈당 체크는 상호 배타.
+  // 칩 토글과 같은 규칙으로 뒤에 나온 토큰이 이긴다.
+  function normalizeTestTokens(raw) {
+    var arr = [];
+    String(raw == null ? '' : raw).split(/[,，]/).forEach(function (part) {
+      var t = part.trim();
+      if (!t) return;
+      if (arr.some(function (x) { return tokEq(x, t); })) return;
+      var partners = null;
+      Object.keys(TEST_EXCLUSIVE).forEach(function (k) {
+        if (tokEq(k, t)) partners = TEST_EXCLUSIVE[k];
+      });
+      if (partners && partners.length) {
+        arr = arr.filter(function (x) {
+          return !partners.some(function (p) { return tokEq(p, x); });
+        });
+      }
+      arr.push(t);
+    });
+    return arr;
+  }
+
+  function parseRequestText(text) {
+    var lines = {};
+    var order = [];
+    String(text == null ? '' : text).split(/\n/).forEach(function (ln) {
+      var p = parseRequestLine(ln);
+      if (!p || p.field === 'skip') return; // 연락처·주소는 오더 PDF에 칸이 없어 건너뛴다
+      if (!Object.prototype.hasOwnProperty.call(lines, p.field)) order.push(p.field);
+      lines[p.field] = p.val;
+    });
+    return { lines: lines, order: order };
+  }
+
+  // 기존 환자·지시 입력값(체크박스·욕창·세부칸 포함)만 비운다. 발급번호·의료기관·의사·발급일은 유지.
+  function clearPatientInputsForPaste() {
+    var ids = ['fName', 'fRrn1', 'fRrn2', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval',
+      'fTreatmentTest', 'fInjection', 'fEducation', 'fMedication', 'fNutritionSpecial', 'fTubeCc', 'fTubeKcal',
+      'fGastrostomySize', 'fGastrostomyInterval', 'fCatheterSize', 'fCatheterInterval', 'fOxygenFlow',
+      'fTracheostomySize', 'fTracheostomyInterval', 'fWoundSite', 'fWoundFrequency', 'fSutureMonth', 'fSutureDay',
+      'fPuSite', 'fPuFreq', 'fOther'];
+    ids.forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+    $('fGrade').value = '';
+    $('fVisit').value = '';
+    $('fCopay').value = '';
+    $('fPuFreqUnit').value = '주';
+    document.querySelectorAll('input[data-svc]').forEach(function (cb) { cb.checked = false; });
+  }
+
+  function applyRequestText(rawText) {
+    var text = String(rawText == null ? '' : rawText).trim();
+    if (!text) { toast('붙여넣은 문구가 없습니다'); return false; }
+    var P = parseRequestText(text);
+    var L = P.lines;
+    var hasValue = P.order.some(function (f) { return String(L[f] || '').trim() !== ''; });
+    if (!P.order.length || !hasValue) {
+      toast('의뢰 문구에서 입력할 항목을 찾지 못했습니다');
+      return false;
+    }
+
+    clearPatientInputsForPaste();
+    var count = 0;
+    var maskedRrn = false;
+
+    if (L.name) { $('fName').value = L.name; count++; }
+
+    if (L.rrn) {
+      var compact = L.rrn.replace(/\s+/g, '');
+      var hy = compact.search(/[-－]/);
+      var front, tailRaw;
+      if (hy >= 0) {
+        front = digitsOnly(compact.slice(0, hy), 6);
+        tailRaw = compact.slice(hy + 1);
+      } else {
+        front = digitsOnly(compact, 6);
+        var hm = /^\D*(\d{6})/.exec(compact);
+        tailRaw = hm ? compact.slice(hm[0].length) : '';
+      }
+      var isMasked = /[*＊]/.test(tailRaw);
+      if (isMasked) {
+        // 마스킹된 뒷자리는 추측해 채우지 않는다. 보이는 앞 6자리만 채우고 확인을 안내.
+        maskedRrn = true;
+        if (front) { $('fRrn1').value = front; count++; }
+      } else {
+        var tail = digitsOnly(tailRaw, 7);
+        if (front) $('fRrn1').value = front;
+        if (tail) $('fRrn2').value = tail;
+        if (front || tail) count++;
+      }
+    }
+
+    if (L.ltc) {
+      var ltc = digitsOnly(L.ltc, 10);
+      if (ltc) { $('fLtcNo').value = ltc; count++; }
+    }
+
+    if (L.grade) {
+      var g = matchGrade(L.grade);
+      if (g) { $('fGrade').value = g; count++; }
+    }
+
+    if (L.visit) {
+      var vv = L.visit.replace(/\s+/g, '');
+      if (vv.indexOf('내원') >= 0) { $('fVisit').value = 'patient'; count++; }
+      else if (vv.indexOf('방문') >= 0 || vv.indexOf('의사') >= 0) { $('fVisit').value = 'doctor'; count++; }
+    }
+
+    if (L.copay) {
+      var cp = matchCopay(L.copay);
+      if (cp) { $('fCopay').value = cp; count++; }
+    }
+
+    if (L.disease) { $('fDisease').value = L.disease; count++; }
+    if (L.status) { $('fStatus').value = L.status; count++; }
+
+    if (L.order) {
+      var raw = L.order.replace(/\s+$/, '');
+      var im = /\s*[\(（]\s*방문\s*간격\s*[:：]?\s*주\s*(\d{1,2})\s*회\s*[\)）]\s*$/.exec(raw);
+      if (!im) im = /\s*방문\s*간격\s*[:：]?\s*주\s*(\d{1,2})\s*회\s*$/.exec(raw);
+      var orderText = raw;
+      if (im) {
+        orderText = raw.slice(0, im.index).trim();
+        var iv = digitsOnly(im[1], 2);
+        if (iv) { $('fVisitInterval').value = iv; count++; }
+      }
+      if (orderText) { $('fTreatmentOrder').value = orderText; count++; }
+    }
+
+    if (L.test) {
+      var toks = normalizeTestTokens(L.test);
+      if (toks.length) { $('fTreatmentTest').value = toks.join(', '); count++; }
+    }
+
+    if (L.injection) { $('fInjection').value = L.injection; count++; }
+    if (L.education) { $('fEducation').value = L.education; count++; }
+    if (L.medication) { $('fMedication').value = L.medication; count++; }
+
+    if (L.services) {
+      var anySvc = false;
+      splitTopLevelCommas(L.services).forEach(function (item) {
+        if (applyServiceItem(item)) anySvc = true;
+      });
+      if (anySvc) count++;
+    }
+
+    if (L.pu) {
+      var puv = L.pu.replace(/\s+$/, '');
+      var pm = /[\(（]\s*(주|일)\s*(\d{1,2})\s*회\s*[\)）]/.exec(puv);
+      var puSite = puv;
+      if (pm) {
+        $('fPuFreqUnit').value = pm[1];
+        var pf = digitsOnly(pm[2], 2);
+        if (pf) { $('fPuFreq').value = pf; count++; }
+        puSite = (puv.slice(0, pm.index) + puv.slice(pm.index + pm[0].length)).trim();
+      }
+      if (puSite) { $('fPuSite').value = puSite; count++; }
+    }
+
+    if (L.other) { $('fOther').value = L.other; count++; }
+
+    if (!count) {
+      toast('의뢰 문구에서 입력할 항목을 찾지 못했습니다');
+      return false;
+    }
+
+    renderGradeChips();
+    renderVisitSeg();
+    renderCopayGrid();
+    renderPuFreqSeg();
+    refreshSvcItems();
+    syncChipGroup($('treatChips'), TREAT_CHIPS, $('fTreatmentOrder'));
+    syncChipGroup($('testChips'), TEST_CHIPS, $('fTreatmentTest'));
+    syncChipGroup($('puChips'), PU_CHIPS, $('fPuSite'));
+    updateIssuePreview();
+    saveDraft(); // 주민등록번호는 초안에 저장되지 않는다(DRAFT_VAL_IDS에 없음)
+
+    // 붙여넣은 원문(주민등록번호 포함 가능)은 채운 뒤 바로 지운다.
+    $('fPasteText').value = '';
+
+    var msg = count + '개 항목 자동 입력 완료';
+    if (maskedRrn) msg += ' · 주민등록번호 확인 필요';
+    toast(msg);
+    return true;
+  }
+
+  function pasteFromClipboard() {
+    var done = function (t) {
+      if (t && String(t).trim()) {
+        $('fPasteText').value = String(t);
+        toast('클립보드에서 붙여넣었습니다');
+      } else {
+        toast('클립보드에 텍스트가 없습니다');
+      }
+    };
+    var fail = function () {
+      toast('클립보드 읽기 권한이 없습니다. 칸을 길게 눌러 직접 붙여넣어 주세요');
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function' && window.isSecureContext) {
+        navigator.clipboard.readText().then(done, fail);
+      } else {
+        fail();
+      }
+    } catch (e) { fail(); }
   }
 
   /* ---------------- clear ---------------- */
@@ -3983,6 +4560,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     } else if (id === 'fPuSite') {
       syncChipGroup($('puChips'), PU_CHIPS, t);
     }
+    if (id === 'fPasteText') return; // 의뢰 문구 붙여넣기 칸은 초안에 저장하지 않는다(주민등록번호 포함 가능)
     if (t.matches && t.matches('input[data-svc]')) {
       var item = t.closest ? t.closest('.svc-item') : null;
       if (item) item.classList.toggle('on', t.checked);
@@ -4045,6 +4623,17 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     app.addEventListener('change', onFormEvent);
     bindTelGroup(['sClinicPhone1', 'sClinicPhone2', 'sClinicPhone3']);
     bindTelGroup(['sClinicFax1', 'sClinicFax2', 'sClinicFax3']);
+    $('sClinicSido').addEventListener('change', function () {
+      fillClinicSigungu($('sClinicSido').value, '');
+    });
+    $('btnPasteClip').addEventListener('click', pasteFromClipboard);
+    $('btnPasteApply').addEventListener('click', function () {
+      applyRequestText($('fPasteText').value);
+    });
+    $('btnPasteClear').addEventListener('click', function () {
+      $('fPasteText').value = '';
+      toast('붙여넣은 문구를 지웠습니다');
+    });
 
     // visit / copay segmented buttons
     Array.prototype.forEach.call($('visitSeg').querySelectorAll('button'), function (b) {
@@ -4325,6 +4914,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     try { $('pvBg').src = 'data:image/webp;base64,' + window.NOW_BG_B64; } catch (e) {}
     state.builtin = makeBuiltinRecord();
     buildYearOptions();
+    buildClinicSidoSelect();
     loadSettings();
     buildGradeChips();
     buildChipGroup($('treatChips'), TREAT_CHIPS, $('fTreatmentOrder'), null);
