@@ -997,6 +997,41 @@ details[open] .chev { transform: rotate(180deg); }
 .sheet-foot-2 { display: flex; gap: 8px; }
 .sheet-foot-2 .btn-soft { flex: 0 0 auto; min-height: 48px; padding: 0 20px; border-radius: 14px; font-size: 15px; }
 .sheet-foot-2 .btn-solid.grow { flex: 1 1 auto; }
+/* ---------- doctors (multiple, paired signature) ---------- */
+.doc-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-part);
+  background: var(--card);
+  box-shadow: 0 0 0 2px var(--key) inset;
+}
+.doc-editor-title { font-size: 13.5px; font-weight: 700; }
+.doc-editor-actions { display: flex; gap: 8px; margin-top: 2px; }
+.doc-editor-actions .btn-soft {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.doc-editor-actions .btn-solid.grow { flex: 1 1 auto; min-height: 44px; }
+.doc-item .doc-sig-thumb {
+  height: 42px;
+  max-width: 170px;
+  width: auto;
+  align-self: flex-start;
+  object-fit: contain;
+  object-position: left center;
+  background: #FFFFFF;
+  border-radius: 8px;
+  padding: 2px 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tpl-note { margin-top: 0; }
+
 .settings-block.notes ul {
   margin: 0;
   padding-left: 18px;
@@ -1434,6 +1469,11 @@ details[open] .chev { transform: rotate(180deg); }
       <h2 class="section-title">5. 발급일 · 작성 의사</h2>
     </div>
 
+    <div class="field" id="doctorPickField" hidden>
+      <span class="field-label">작성 의사 선택 <span class="field-hint">누르면 성명·면허번호·서명이 함께 적용됩니다</span></span>
+      <div class="chips" id="doctorChips" role="group" aria-label="작성 의사 선택"></div>
+    </div>
+
     <label class="field">
       <span class="field-label">지시서 발급일</span>
       <input type="date" id="fIssueDate">
@@ -1449,7 +1489,7 @@ details[open] .chev { transform: rotate(180deg); }
         <input type="text" id="fDoctorLicense" inputmode="numeric" placeholder="면허번호 (설정에서 불러옴)" autocomplete="off">
       </label>
     </div>
-    <p class="hint" style="margin-top: 8px;">설정의 '기본 작성 의사 정보'에서 저장한 값이 자동으로 채워집니다. 서명도 설정에서 그려 저장할 수 있습니다.</p>
+    <p class="hint" id="doctorHint" style="margin-top: 8px;">설정 → '작성 의사 정보'에서 의사를 등록하면 성명·면허번호·서명이 한 번에 적용됩니다. 등록된 의사가 없으면 위 칸에 직접 입력하세요.</p>
   </section>
 
   <div class="clear-row">
@@ -1533,39 +1573,49 @@ details[open] .chev { transform: rotate(180deg); }
       </div>
 
       <div class="settings-block" id="doctorBlock">
-        <div class="block-title">기본 작성 의사 정보</div>
-        <div class="grid-2">
-          <label class="field">
-            <span class="field-label">의사 성명</span>
-            <input type="text" id="sDoctorName" autocomplete="off" placeholder="성명">
-          </label>
-          <label class="field">
-            <span class="field-label">면허번호</span>
-            <input type="text" id="sDoctorLicense" inputmode="numeric" autocomplete="off" placeholder="면허번호">
-          </label>
+        <div class="block-title">작성 의사 정보 (복수 등록) <span class="block-hint" id="doctorCountHint">0명</span></div>
+        <div class="tpl-list doc-list" id="doctorList"></div>
+        <button type="button" class="btn-add" id="btnAddDoctor">＋ 의사 추가</button>
+        <div class="doc-editor" id="doctorEditor" hidden>
+          <div class="doc-editor-title" id="doctorEditorTitle">새 의사 등록</div>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">의사 성명</span>
+              <input type="text" id="sDoctorName" autocomplete="off" placeholder="성명">
+            </label>
+            <label class="field">
+              <span class="field-label">면허번호</span>
+              <input type="text" id="sDoctorLicense" inputmode="numeric" autocomplete="off" placeholder="면허번호">
+            </label>
+          </div>
+          <div class="field-label">서명 <span class="field-hint">아래 칸에 손가락으로 서명하세요</span></div>
+          <div class="sign-preview" id="signPreview" hidden>
+            <span class="sign-preview-label">저장된 서명</span>
+            <img id="signPreviewImg" alt="저장된 서명">
+          </div>
+          <div class="sign-pad-box">
+            <canvas id="signPad" class="sign-pad" aria-label="서명 그리기 패드"></canvas>
+            <span class="sign-pad-hint" id="signPadHint">여기에 서명</span>
+          </div>
+          <div class="sign-actions">
+            <button type="button" class="btn-soft sm" id="btnSignClear">지우기</button>
+            <button type="button" class="btn-soft sm danger" id="btnSignDelete">서명 삭제</button>
+            <button type="button" class="btn-soft sm" id="btnSignUpload">서명 이미지 불러오기</button>
+            <input type="file" id="signFileInput" accept="image/png,image/jpeg,image/webp,image/*" hidden>
+          </div>
+          <p class="hint" style="margin-top: 0;">서명은 투명 배경 이미지로 이 기기에만 저장되고, 미리보기와 PDF의 <b>(서명 또는 인)</b> 자리에 들어갑니다.<br>서명 이미지(PNG·JPG)를 불러오면 흰 배경은 자동으로 투명 처리하고 여백을 잘라냅니다.</p>
+          <div class="doc-editor-actions">
+            <button type="button" class="btn-soft" id="btnDoctorCancel">취소</button>
+            <button type="button" class="btn-solid grow" id="btnDoctorSave">이 의사 저장</button>
+          </div>
         </div>
-        <div class="field-label">서명 <span class="field-hint">아래 칸에 손가락으로 서명하세요</span></div>
-        <div class="sign-preview" id="signPreview" hidden>
-          <span class="sign-preview-label">저장된 서명</span>
-          <img id="signPreviewImg" alt="저장된 서명">
-        </div>
-        <div class="sign-pad-box">
-          <canvas id="signPad" class="sign-pad" aria-label="서명 그리기 패드"></canvas>
-          <span class="sign-pad-hint" id="signPadHint">여기에 서명</span>
-        </div>
-        <div class="sign-actions">
-          <button type="button" class="btn-soft sm" id="btnSignClear">지우기</button>
-          <button type="button" class="btn-soft sm danger" id="btnSignDelete">서명 삭제</button>
-          <button type="button" class="btn-soft sm" id="btnSignUpload">서명 이미지 불러오기</button>
-          <input type="file" id="signFileInput" accept="image/png,image/jpeg,image/webp,image/*" hidden>
-        </div>
-        <p class="hint" style="margin-top: 0;">서명은 투명 배경 이미지로 이 기기에만 저장되고, 미리보기와 PDF의 <b>(서명 또는 인)</b> 자리에 들어갑니다.<br>서명 이미지(PNG·JPG)를 불러오면 흰 배경은 자동으로 투명 처리하고 여백을 잘라냅니다.</p>
       </div>
 
       <div class="settings-block">
         <div class="block-title">저장된 양식 <span class="block-hint" id="tplCountHint">0개</span></div>
         <div class="tpl-list" id="tplList"></div>
         <button type="button" class="btn-add" id="btnAddTpl">＋ 빈 PDF 새로 추가</button>
+        <p class="hint tpl-note" id="tplNotice">※ 미리보기·이미지 공유는 내장 빈 서식을 바탕으로 표시됩니다. 업로드한 PDF 안에 미리 적힌 텍스트·서명은 PDF 공유 결과에만 포함됩니다.</p>
       </div>
 
       <div class="settings-block" id="memoBlock">
@@ -1580,13 +1630,14 @@ details[open] .chev { transform: rotate(180deg); }
             <input type="text" id="memoDoctorLicense" inputmode="numeric" placeholder="면허번호" autocomplete="off">
           </label>
         </div>
-        <p class="hint" style="margin-top: 0;">이 양식을 선택할 때 5번 '작성 의사' 칸에 자동으로 채워집니다. 비워 두면 위 '기본 작성 의사 정보'를 씁니다.</p>
+        <p class="hint" style="margin-top: 0;">이 양식을 선택할 때 5번 '작성 의사' 칸에 채워집니다. 등록된 의사와 성명·면허번호가 같으면 그 의사가 선택되고, 5번에서 의사를 직접 고른 경우에는 그 의사 묶음이 우선합니다. 비워 두면 기본 의사를 씁니다.</p>
       </div>
 
       <div class="settings-block notes">
         <div class="block-title">주의 · 안내</div>
         <ul>
           <li>기본 빈 서식은 앱에 내장되어 있어 업로드 없이 바로 쓸 수 있습니다. 원장별로 다른 서식을 쓰려면 <b>[＋ 빈 PDF 새로 추가]</b>로 추가해 선택하세요.</li>
+          <li>의사는 <b>작성 의사 정보</b>에서 여러 명을 등록해 두고 5번 '작성 의사 선택'에서 골라 쓸 수 있습니다. 성명·면허번호·서명이 의사마다 한 묶음으로 저장됩니다.</li>
           <li>사파리에서 <b>방문 기록 및 웹사이트 데이터 지우기</b>를 하면 추가한 양식과 저장한 설정(의료기관·의사 정보·서명)이 삭제됩니다. 내장 기본 서식은 그대로 남습니다.</li>
           <li>입력한 내용과 서명은 이 아이폰 브라우저 안에만 저장되며 외부로 전송되지 않습니다. <b>주민등록번호는 저장하지 않습니다.</b></li>
           <li>PDF·이미지 작성·공유·미리보기는 모두 이 기기 안에서 처리됩니다(인터넷 연결 불필요).</li>
@@ -1789,14 +1840,19 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     masked: false,
     fontReady: false,
     dbOk: true,
-    memStore: new Map()
+    memStore: new Map(),
+    doctorExplicit: false // 5번에서 사용자가 의사를 직접 선택했는지(선택한 의사 묶음이 양식 메모보다 우선)
   };
   var settings = {
     clinic: Object.assign({}, EMPTY_CLINIC),
-    doctor: Object.assign({}, EMPTY_DOCTOR),
-    signature: null,
+    doctor: Object.assign({}, EMPTY_DOCTOR), // 선택한 의사의 요약(예전 단일 필드와의 호환용)
+    signature: null, // 선택한 의사의 서명(예전 단일 필드와의 호환용)
+    doctors: [], // [{ id, name, license, signature }] — 성명·면허번호·서명 한 묶음
+    selectedDoctorId: null,
     selectedId: null
   };
+  // 설정 모달 의사 추가·수정 폼 상태
+  var docEdit = { open: false, mode: 'new', id: null, signature: null };
 
   /* ---------------- helpers ---------------- */
   function $(id) { return document.getElementById(id); }
@@ -1983,17 +2039,133 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     return { size: s, lines: [norm] };
   }
 
+  /* ---------------- doctors (multiple, paired name + license + signature) ---------------- */
+  function isSignatureDataUrl(v) {
+    return typeof v === 'string' && v.indexOf('data:image/png;base64,') === 0;
+  }
+  function cleanDoctor(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var name = String(raw.name == null ? '' : raw.name).trim().slice(0, 40);
+    var license = digitsOnly(raw.license == null ? '' : raw.license, 12);
+    var sig = isSignatureDataUrl(raw.signature) ? raw.signature : null;
+    if (!name && !license && !sig) return null;
+    var id = (typeof raw.id === 'string' && raw.id) ? raw.id : newId();
+    return { id: id, name: name, license: license, signature: sig };
+  }
+  function findDoctorById(id) {
+    for (var i = 0; i < settings.doctors.length; i++) {
+      if (settings.doctors[i].id === id) return settings.doctors[i];
+    }
+    return null;
+  }
+  function getSelectedDoctor() {
+    if (!settings.selectedDoctorId) return null;
+    return findDoctorById(settings.selectedDoctorId);
+  }
+  function findDoctorByNameLicense(name, license) {
+    var n = String(name == null ? '' : name).trim();
+    var l = digitsOnly(license, 12);
+    if (!n && !l) return null;
+    for (var i = 0; i < settings.doctors.length; i++) {
+      var d = settings.doctors[i];
+      if (n && d.name !== n) continue;
+      if (l && d.license !== l) continue;
+      return d;
+    }
+    return null;
+  }
+  // 선택한 의사의 성명·면허번호·서명을 예전 단일 필드에도 맞춰 둔다(이전 버전 저장값과의 호환).
+  function syncLegacyFromSelected() {
+    var d = getSelectedDoctor();
+    settings.doctor = { name: d ? (d.name || '') : '', license: d ? (d.license || '') : '' };
+    settings.signature = d && isSignatureDataUrl(d.signature) ? d.signature : null;
+  }
+  function applySelectedDoctorToForm() {
+    var d = getSelectedDoctor();
+    if (!d) return;
+    $('fDoctorName').value = d.name || '';
+    $('fDoctorLicense').value = d.license || '';
+  }
+  function renderDoctorChips() {
+    var box = $('doctorChips');
+    var has = settings.doctors.length > 0;
+    $('doctorPickField').hidden = !has;
+    $('doctorHint').textContent = has
+      ? '의사를 누르면 성명·면허번호·서명이 함께 적용됩니다. 다른 의사는 설정 → 작성 의사 정보에서 추가하세요.'
+      : "설정 → '작성 의사 정보'에서 의사를 등록하면 성명·면허번호·서명이 한 번에 적용됩니다. 등록된 의사가 없으면 위 칸에 직접 입력하세요.";
+    box.replaceChildren();
+    if (!has) return;
+    settings.doctors.forEach(function (d) {
+      var on = d.id === settings.selectedDoctorId;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip doc-chip' + (on ? ' on' : '');
+      b.dataset.id = d.id;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.textContent = d.name || '(성명 없음)';
+      b.addEventListener('click', function () {
+        if (settings.selectedDoctorId === d.id && state.doctorExplicit) return;
+        selectDoctor(d.id, { explicit: true });
+        toast("'" + (d.name || '의사') + "' 의사 정보를 적용했습니다");
+      });
+      box.appendChild(b);
+    });
+  }
+  // 5번 의사 선택 칩: 성명·면허번호·서명을 한꺼번에 바꾼다.
+  function selectDoctor(id, opts) {
+    opts = opts || {};
+    settings.selectedDoctorId = id || null;
+    if (opts.explicit) state.doctorExplicit = true;
+    syncLegacyFromSelected();
+    saveSettings();
+    if (!opts.keepFields) applySelectedDoctorToForm();
+    renderDoctorChips();
+    if (!$('settingsModal').hidden) renderDoctorList();
+    scheduleDraftSave();
+  }
+
   /* ---------------- storage ---------------- */
   function loadSettings() {
-    try {
-      var raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
-      if (raw) {
-        settings.clinic = Object.assign({}, EMPTY_CLINIC, raw.clinic || {});
-        settings.doctor = Object.assign({}, EMPTY_DOCTOR, raw.doctor || {});
-        settings.signature = (typeof raw.signature === 'string' && raw.signature.indexOf('data:image/png;base64,') === 0) ? raw.signature : null;
-        settings.selectedId = raw.selectedId || null;
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) {}
+    var migrated = false;
+    if (raw && typeof raw === 'object') {
+      settings.clinic = Object.assign({}, EMPTY_CLINIC, raw.clinic || {});
+      settings.selectedId = raw.selectedId || null;
+      var list = [];
+      if (Array.isArray(raw.doctors)) {
+        raw.doctors.forEach(function (d) {
+          var c = cleanDoctor(d);
+          if (c && !list.some(function (x) { return x.id === c.id; })) list.push(c);
+        });
       }
-    } catch (e) {}
+      settings.selectedDoctorId = (typeof raw.selectedDoctorId === 'string' && raw.selectedDoctorId) ? raw.selectedDoctorId : null;
+      // 하위 호환 마이그레이션: 예전 단일 필드(doctor {name,license} 또는 doctorName/doctorLicense + signature)가
+      // 있고 doctors가 비어 있으면 첫 번째 의사 항목으로 옮겨 데이터를 잃지 않게 한다.
+      if (!list.length) {
+        var ln = '', ll = '';
+        var lsig = isSignatureDataUrl(raw.signature) ? raw.signature : null;
+        if (raw.doctor && typeof raw.doctor === 'object') {
+          ln = raw.doctor.name || '';
+          ll = raw.doctor.license || '';
+        } else if (typeof raw.doctor === 'string') {
+          ln = raw.doctor;
+        }
+        if (!ln && typeof raw.doctorName === 'string') ln = raw.doctorName;
+        if (!ll && typeof raw.doctorLicense === 'string') ll = raw.doctorLicense;
+        var legacy = cleanDoctor({ name: ln, license: ll, signature: lsig });
+        if (legacy) {
+          list.push(legacy);
+          settings.selectedDoctorId = legacy.id;
+          migrated = true;
+        }
+      }
+      settings.doctors = list;
+      if (settings.selectedDoctorId && !findDoctorById(settings.selectedDoctorId)) settings.selectedDoctorId = null;
+      if (!settings.selectedDoctorId && list.length) settings.selectedDoctorId = list[0].id;
+      syncLegacyFromSelected();
+      if (migrated) saveSettings();
+    }
     $('sClinicName').value = settings.clinic.name || '';
     $('sClinicCode').value = settings.clinic.code || '';
     var sp = splitTel(settings.clinic.phone);
@@ -2005,8 +2177,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     $('sClinicFax2').value = sf[1];
     $('sClinicFax3').value = sf[2];
     $('sClinicAddress').value = settings.clinic.address || '';
-    $('sDoctorName').value = settings.doctor.name || '';
-    $('sDoctorLicense').value = settings.doctor.license || '';
+    $('sDoctorName').value = '';
+    $('sDoctorLicense').value = '';
   }
   function saveSettings(patch) {
     if (patch) Object.assign(settings, patch);
@@ -2015,18 +2187,12 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   function readSettingsInputs() {
     var code = ($('sClinicCode').value || '').replace(/\D/g, '').slice(0, 12);
     if (code !== $('sClinicCode').value) $('sClinicCode').value = code;
-    var lic = ($('sDoctorLicense').value || '').replace(/\D/g, '').slice(0, 12);
-    if (lic !== $('sDoctorLicense').value) $('sDoctorLicense').value = lic;
     settings.clinic = {
       name: $('sClinicName').value.trim(),
       code: code,
       phone: joinTel($('sClinicPhone1').value, $('sClinicPhone2').value, $('sClinicPhone3').value),
       fax: joinTel($('sClinicFax1').value, $('sClinicFax2').value, $('sClinicFax3').value),
       address: $('sClinicAddress').value.trim()
-    };
-    settings.doctor = {
-      name: $('sDoctorName').value.trim(),
-      license: lic
     };
   }
 
@@ -2539,13 +2705,37 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     }
     state.rects = merged;
     if (opts.persist !== false) saveSettings({ selectedId: rec ? rec.id : null });
-    if (rec && opts.applyMemo) {
-      var dn = (rec.doctorName || '').trim() || (settings.doctor.name || '');
-      var dl = (rec.doctorLicense || '').trim() || (settings.doctor.license || '');
-      if (dn) $('fDoctorName').value = dn;
-      if (dl) $('fDoctorLicense').value = dl;
-    }
+    if (rec && opts.applyMemo) applyTemplateMemo(rec);
     renderTemplateState();
+    scheduleDraftSave();
+  }
+
+  // 커스텀 양식 메모(의사 성명·면허번호)와 복수 의사 등록의 연결:
+  //  1) 5번에서 사용자가 의사를 명시적으로 선택했으면 그 의사 묶음(성명·면허번호·서명)이 우선한다.
+  //  2) 메모가 등록된 의사와 일치하면 그 의사 한 묶음을 선택한다.
+  //  3) 그 외에는 예전처럼 메모 값으로 성명·면허번호를 채운다(선택된 의사와 섞이지 않게 선택은 해제).
+  function applyTemplateMemo(rec) {
+    var dn = rec ? String(rec.doctorName || '').trim() : '';
+    var dl = rec ? String(rec.doctorLicense || '').trim() : '';
+    if (!dn && !dl) {
+      if (getSelectedDoctor()) applySelectedDoctorToForm();
+      return;
+    }
+    if (state.doctorExplicit && getSelectedDoctor()) return;
+    var match = findDoctorByNameLicense(dn, dl);
+    if (match) {
+      selectDoctor(match.id, { explicit: false });
+      return;
+    }
+    if (settings.selectedDoctorId) {
+      settings.selectedDoctorId = null;
+      syncLegacyFromSelected();
+      saveSettings();
+      renderDoctorChips();
+      if (!$('settingsModal').hidden) renderDoctorList();
+    }
+    if (dn) $('fDoctorName').value = dn;
+    if (dl) $('fDoctorLicense').value = dl;
     scheduleDraftSave();
   }
 
@@ -2712,12 +2902,13 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
 
     var cur = state.template;
     var memoOk = !!(cur && !cur.builtin);
-    $('memoTplName').textContent = cur ? ('— ' + (cur.label || '') + (cur.builtin ? ' (기본 작성 의사 정보 사용)' : '')) : '';
+    $('memoTplName').textContent = cur ? ('— ' + (cur.label || '') + (cur.builtin ? ' (기본 의사 사용)' : '')) : '';
     $('memoDoctorName').value = memoOk ? (cur.doctorName || '') : '';
     $('memoDoctorLicense').value = memoOk ? (cur.doctorLicense || '') : '';
     $('memoDoctorName').disabled = !memoOk;
     $('memoDoctorLicense').disabled = !memoOk;
     $('memoBlock').classList.toggle('no-tpl', !memoOk);
+    renderDoctorList();
   }
 
   function commitMemo() {
@@ -2729,9 +2920,200 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     rec.doctorName = dn;
     rec.doctorLicense = dl;
     storePut(rec);
-    if (dn) $('fDoctorName').value = dn;
-    if (dl) $('fDoctorLicense').value = dl;
+    applyTemplateMemo(rec);
     scheduleDraftSave();
+  }
+
+  /* ---------------- doctors UI (settings) ---------------- */
+  function renderDoctorList() {
+    var list = $('doctorList');
+    if (!list) return;
+    list.replaceChildren();
+    $('doctorCountHint').textContent = settings.doctors.length + '명';
+    if (!settings.doctors.length) {
+      var m = document.createElement('div');
+      m.className = 'muted';
+      m.textContent = '등록된 의사가 없습니다. 아래 [＋ 의사 추가]에서 성명·면허번호·서명을 한 묶음으로 등록하세요.';
+      list.appendChild(m);
+    }
+    settings.doctors.forEach(function (d) {
+      var isSel = d.id === settings.selectedDoctorId;
+      var item = document.createElement('div');
+      item.className = 'tpl-item doc-item' + (isSel ? ' selected' : '');
+      item.dataset.id = d.id;
+
+      var lab = document.createElement('div');
+      lab.className = 'tpl-item-label';
+      var nm = document.createElement('span');
+      nm.textContent = d.name || '(성명 없음)';
+      lab.appendChild(nm);
+      if (isSel) {
+        var p = document.createElement('span');
+        p.className = 'pill';
+        p.textContent = '기본';
+        lab.appendChild(p);
+      }
+
+      var meta = document.createElement('div');
+      meta.className = 'tpl-item-meta';
+      meta.textContent = '면허번호 ' + (d.license || '미입력') + ' · ' + (d.signature ? '서명 있음' : '서명 없음');
+
+      item.appendChild(lab);
+      item.appendChild(meta);
+      if (d.signature) {
+        var im = document.createElement('img');
+        im.className = 'doc-sig-thumb';
+        im.alt = (d.name || '의사') + ' 서명';
+        im.src = d.signature;
+        item.appendChild(im);
+      }
+
+      var acts = document.createElement('div');
+      acts.className = 'tpl-item-actions';
+      function addBtn(act, text, cls) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.act = act;
+        b.textContent = text;
+        if (cls) b.className = cls;
+        acts.appendChild(b);
+        return b;
+      }
+      var defBtn = addBtn('default', isSel ? '기본 선택됨' : '기본 선택', isSel ? 'act-primary' : '');
+      if (isSel) defBtn.setAttribute('aria-pressed', 'true');
+      addBtn('edit', '수정');
+      addBtn('delete', '삭제', 'act-del');
+      item.appendChild(acts);
+      list.appendChild(item);
+    });
+  }
+
+  function openNewDoctor() {
+    docEdit = { open: true, mode: 'new', id: null, signature: null };
+    $('doctorEditorTitle').textContent = '새 의사 등록';
+    $('sDoctorName').value = '';
+    $('sDoctorLicense').value = '';
+    resetSignPad();
+    $('doctorEditor').hidden = false;
+    updateSignPreview();
+    renderDoctorList();
+    setTimeout(function () {
+      setupSignPad(true);
+      try { $('doctorEditor').scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }, 40);
+  }
+  function openEditDoctor(id) {
+    var d = findDoctorById(id);
+    if (!d) return;
+    docEdit = { open: true, mode: 'edit', id: d.id, signature: d.signature || null };
+    $('doctorEditorTitle').textContent = '의사 정보 수정';
+    $('sDoctorName').value = d.name || '';
+    $('sDoctorLicense').value = d.license || '';
+    resetSignPad();
+    $('doctorEditor').hidden = false;
+    updateSignPreview();
+    setTimeout(function () {
+      setupSignPad(true);
+      try { $('doctorEditor').scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }, 40);
+  }
+  function closeDoctorEditor() {
+    docEdit = { open: false, mode: 'new', id: null, signature: null };
+    resetSignPad();
+    $('doctorEditor').hidden = true;
+    updateSignPreview();
+  }
+  function doctorEditorHasContent() {
+    if (!docEdit.open) return false;
+    return !!(($('sDoctorName').value || '').trim() || ($('sDoctorLicense').value || '').trim() || docEdit.signature || signPad.hasInk);
+  }
+  // 설정 저장·닫기 때도 편집 중인 의사가 있으면 함께 저장한다(성명이 비어 있으면 조용히 건너뜀).
+  function commitDoctorEditorIfNeeded() {
+    if (!docEdit.open) return false;
+    if (!doctorEditorHasContent()) { closeDoctorEditor(); return false; }
+    if (!($('sDoctorName').value || '').trim()) return false;
+    return saveDoctorFromEditor({ silent: true });
+  }
+  function saveDoctorFromEditor(opts) {
+    opts = opts || {};
+    if (!docEdit.open) return false;
+    var name = ($('sDoctorName').value || '').trim().slice(0, 40);
+    var lic = digitsOnly($('sDoctorLicense').value, 12);
+    if (lic !== $('sDoctorLicense').value) $('sDoctorLicense').value = lic;
+    if (!name) {
+      if (!opts.silent) {
+        dialog({ title: '의사 성명을 입력해 주세요', msg: '등록할 의사의 성명을 입력한 뒤 저장해 주세요.', okText: '확인', hideCancel: true });
+      }
+      return false;
+    }
+    var sig = isSignatureDataUrl(docEdit.signature) ? docEdit.signature : null;
+    if (signPad.hasInk) {
+      var png = exportSignaturePng();
+      if (png) sig = png;
+    }
+    resetSignPad();
+    var d = (docEdit.mode === 'edit' && docEdit.id) ? findDoctorById(docEdit.id) : null;
+    var isNew = !d;
+    if (isNew) {
+      d = { id: newId(), name: name, license: lic, signature: sig };
+      settings.doctors.push(d);
+    } else {
+      d.name = name;
+      d.license = lic;
+      d.signature = sig;
+    }
+    if (!settings.selectedDoctorId || !findDoctorById(settings.selectedDoctorId)) settings.selectedDoctorId = d.id;
+    syncLegacyFromSelected();
+    saveSettings();
+    closeDoctorEditor();
+    renderDoctorList();
+    renderDoctorChips();
+    if (settings.selectedDoctorId === d.id) applySelectedDoctorToForm();
+    scheduleDraftSave();
+    if (!opts.silent) toast(isNew ? "'" + name + "' 의사를 등록했습니다" : '의사 정보를 수정했습니다');
+    return true;
+  }
+  function setDefaultDoctor(id) {
+    var d = findDoctorById(id);
+    if (!d) return;
+    settings.selectedDoctorId = d.id;
+    state.doctorExplicit = true;
+    syncLegacyFromSelected();
+    saveSettings();
+    applySelectedDoctorToForm();
+    renderDoctorList();
+    renderDoctorChips();
+    scheduleDraftSave();
+    toast("'" + (d.name || '의사') + "'을(를) 기본 의사로 선택했습니다");
+  }
+  function deleteDoctor(id) {
+    var idx = -1;
+    for (var i = 0; i < settings.doctors.length; i++) { if (settings.doctors[i].id === id) { idx = i; break; } }
+    if (idx < 0) return;
+    var name = settings.doctors[idx].name || '의사';
+    var wasSelected = settings.selectedDoctorId === id;
+    settings.doctors.splice(idx, 1);
+    if (docEdit.open && docEdit.id === id) closeDoctorEditor();
+    if (wasSelected || !findDoctorById(settings.selectedDoctorId)) {
+      settings.selectedDoctorId = settings.doctors.length ? settings.doctors[0].id : null;
+    }
+    syncLegacyFromSelected();
+    saveSettings();
+    if (getSelectedDoctor()) applySelectedDoctorToForm();
+    renderDoctorList();
+    renderDoctorChips();
+    if (!docEdit.open && !settings.doctors.length && !$('settingsModal').hidden) openNewDoctor();
+    scheduleDraftSave();
+    toast("'" + name + "' 의사를 삭제했습니다");
+  }
+  function confirmDeleteDoctor(d) {
+    dialog({
+      title: '의사를 삭제할까요?',
+      msg: '"' + (d.name || '') + '"' + (d.license ? ' (면허번호 ' + d.license + ')' : '') + '\n\n이 브라우저에 저장된 의사 정보(성명·면허번호·서명)를 삭제합니다.',
+      okText: '삭제', cancelText: '취소', danger: true
+    }).then(function (ok) {
+      if (ok) deleteDoctor(d.id);
+    });
   }
 
   /* ---------------- signature pad (settings) ---------------- */
@@ -2909,9 +3291,10 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
 
   function updateSignPreview() {
-    var has = !!settings.signature;
+    var sig = (docEdit.open && isSignatureDataUrl(docEdit.signature)) ? docEdit.signature : null;
+    var has = !!sig;
     $('signPreview').hidden = !has;
-    if (has) $('signPreviewImg').src = settings.signature;
+    if (has) $('signPreviewImg').src = sig;
     else $('signPreviewImg').removeAttribute('src');
   }
 
@@ -3007,8 +3390,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
   function importSignatureFile(file) {
     return processSignatureFile(file).then(function (dataUrl) {
-      settings.signature = dataUrl;
-      saveSettings();
+      if (!docEdit.open) return;
+      docEdit.signature = dataUrl;
       updateSignPreview();
       resetSignPad();
       toast('서명 이미지를 불러왔습니다');
@@ -3022,20 +3405,12 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
 
   function saveAllSettings() {
-    var prevDoc = Object.assign({}, settings.doctor);
     readSettingsInputs();
-    if (signPad.hasInk) {
-      var png = exportSignaturePng();
-      if (png) settings.signature = png;
-      resetSignPad();
-    }
+    if (docEdit.open) commitDoctorEditorIfNeeded();
+    syncLegacyFromSelected();
     saveSettings();
-    updateSignPreview();
     updateIssuePreview();
-    var dnEl = $('fDoctorName'), dlEl = $('fDoctorLicense');
-    var curDn = dnEl.value.trim(), curDl = dlEl.value.trim();
-    if (!curDn || curDn === (prevDoc.name || '')) dnEl.value = settings.doctor.name || '';
-    if (!curDl || curDl === (prevDoc.license || '')) dlEl.value = settings.doctor.license || '';
+    renderDoctorChips();
     scheduleDraftSave();
   }
 
@@ -3043,7 +3418,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     renderSettings();
     $('settingsModal').hidden = false;
     syncScrollLock();
-    setTimeout(function () { setupSignPad(false); }, 30);
+    if (!docEdit.open && !settings.doctors.length) openNewDoctor();
+    setTimeout(function () { setupSignPad(true); }, 40);
   }
   function closeSettings() {
     if ($('settingsModal').hidden) return;
@@ -3052,6 +3428,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     $('settingsModal').hidden = true;
     syncScrollLock();
     renderTemplateState();
+    renderDoctorChips();
   }
 
   /* ---------------- preview ---------------- */
@@ -3812,12 +4189,34 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       toast('서명 패드를 지웠습니다');
     });
     $('btnSignDelete').addEventListener('click', function () {
-      if (!settings.signature) { toast('저장된 서명이 없습니다'); return; }
-      settings.signature = null;
-      saveSettings();
+      if (!docEdit.open || !docEdit.signature) { toast('저장된 서명이 없습니다'); return; }
+      docEdit.signature = null;
       updateSignPreview();
       resetSignPad();
-      toast('저장된 서명을 삭제했습니다');
+      toast('서명을 삭제했습니다');
+    });
+    $('btnAddDoctor').addEventListener('click', openNewDoctor);
+    $('btnDoctorCancel').addEventListener('click', function () {
+      closeDoctorEditor();
+      renderDoctorList();
+    });
+    $('btnDoctorSave').addEventListener('click', function () { saveDoctorFromEditor({ silent: false }); });
+    $('doctorList').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button[data-act]') : null;
+      if (!btn) return;
+      var item = btn.closest('.doc-item');
+      var id = item && item.dataset.id;
+      var d = id ? findDoctorById(id) : null;
+      if (!d) return;
+      var act = btn.dataset.act;
+      if (act === 'default') {
+        if (settings.selectedDoctorId === d.id) return;
+        setDefaultDoctor(d.id);
+      } else if (act === 'edit') {
+        openEditDoctor(d.id);
+      } else if (act === 'delete') {
+        confirmDeleteDoctor(d);
+      }
     });
     $('btnSignUpload').addEventListener('click', function () {
       var inp = $('signFileInput');
@@ -3940,8 +4339,13 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     Array.prototype.forEach.call($('fIssueYear').options, function (o) { if (o.value === ys) okYear = true; });
     if (!okYear) $('fIssueYear').value = String(new Date().getFullYear());
     if (!$('fIssueDate').value) $('fIssueDate').value = todayStr();
-    if (!$('fDoctorName').value.trim()) $('fDoctorName').value = settings.doctor.name || '';
-    if (!$('fDoctorLicense').value.trim()) $('fDoctorLicense').value = settings.doctor.license || '';
+    renderDoctorChips();
+    if (getSelectedDoctor()) {
+      applySelectedDoctorToForm();
+    } else {
+      if (!$('fDoctorName').value.trim()) $('fDoctorName').value = settings.doctor.name || '';
+      if (!$('fDoctorLicense').value.trim()) $('fDoctorLicense').value = settings.doctor.license || '';
+    }
 
     renderGradeChips();
     renderVisitSeg();
@@ -3963,7 +4367,9 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       selectTemplate(selId, { applyMemo: false, persist: false });
       if (!selId) renderTemplateState();
       var cur = state.template;
-      if (cur) {
+      if (getSelectedDoctor()) {
+        applySelectedDoctorToForm();
+      } else if (cur) {
         if (!$('fDoctorName').value.trim()) $('fDoctorName').value = (cur.doctorName || settings.doctor.name || '');
         if (!$('fDoctorLicense').value.trim()) $('fDoctorLicense').value = (cur.doctorLicense || settings.doctor.license || '');
       }
