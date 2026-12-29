@@ -3956,11 +3956,27 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     }, 30000);
   }
 
+  // PC/모바일 판별: iPhone·iPad·iPod·Android UA 또는 터치 기반 iPadOS(MacIntel + maxTouchPoints>1)를 모바일로 본다.
+  // 그 외(Windows·macOS·Linux 데스크톱 브라우저)는 PC.
+  function isMobileDevice() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+    if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+    return false;
+  }
+  // 하단 버튼 문구: PC는 '저장'(공유시트 없이 바로 내려받기), 모바일은 '공유'(공유시트)
+  function updateShareLabels() {
+    var mobile = isMobileDevice();
+    if ($('btnShare')) $('btnShare').textContent = mobile ? 'PDF 공유' : 'PDF 저장';
+    if ($('btnShareImg')) $('btnShareImg').textContent = mobile ? '이미지 공유' : '이미지 저장';
+  }
+
   function setBusy(b, which) {
     state.busy = b;
     ['btnShare', 'btnPreview', 'btnShareImg'].forEach(function (id) { var el = $(id); if (el) el.disabled = b; });
-    $('btnShare').textContent = (b && which === 'pdf') ? 'PDF 만드는 중…' : 'PDF 공유';
-    $('btnShareImg').textContent = (b && which === 'image') ? '생성 중…' : '이미지 공유';
+    var mobile = isMobileDevice();
+    $('btnShare').textContent = (b && which === 'pdf') ? 'PDF 만드는 중…' : (mobile ? 'PDF 공유' : 'PDF 저장');
+    $('btnShareImg').textContent = (b && which === 'image') ? '생성 중…' : (mobile ? '이미지 공유' : '이미지 저장');
   }
 
   function noTemplateDialog() {
@@ -3984,7 +4000,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
         file = blob;
         try { blob.name = res.fileName; } catch (e2) {}
       }
-      var canShareFiles = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+      // 모바일에서만 공유시트를 연다. PC는 navigator.canShare가 true여도 바로 파일로 내려받는다.
+      var canShareFiles = isMobileDevice() && !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
       if (canShareFiles) {
         // iOS Safari는 files와 title을 함께 넘기면 title을 별도 공유 항목으로 세어 "항목 2개"로 표시한다 → files만 전달
         return navigator.share({ files: [file] }).then(function () {
@@ -4134,7 +4151,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
           file = blob;
           try { blob.name = fileName; } catch (e2) {}
         }
-        var canShareFiles = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+        // 모바일에서만 공유시트를 연다. PC는 navigator.canShare가 true여도 바로 파일로 내려받는다.
+        var canShareFiles = isMobileDevice() && !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
         if (canShareFiles) {
           // iOS Safari "항목 2개" 방지: files만 전달
           return navigator.share({ files: [file] }).then(function () {
@@ -4931,6 +4949,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
 
   function init() {
+    updateShareLabels();
     try { $('pvBg').src = 'data:image/webp;base64,' + window.NOW_BG_B64; } catch (e) {}
     state.builtin = makeBuiltinRecord();
     buildYearOptions();
