@@ -572,6 +572,15 @@ select {
   padding: 6px 8px !important;
   font-weight: 700;
 }
+.inline-row select.interval-select {
+  flex: 0 0 auto;
+  width: 82px;
+  min-height: 40px;
+  padding: 6px 30px 6px 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.inline-row select#fVisitIntervalCount { width: 94px; }
 .freq-row {
   display: flex;
   align-items: center;
@@ -1357,9 +1366,29 @@ details[open] .chev { transform: rotate(180deg); }
       <textarea id="fTreatmentOrder" rows="2" placeholder="예: 욕창예방, 체위변경" aria-label="필요처치처방"></textarea>
       <div class="inline-row">
         <span>방문간격</span>
-        <span>주</span>
-        <input type="text" id="fVisitInterval" inputmode="numeric" maxlength="2" class="num-input" placeholder="0" aria-label="방문간격 주 몇 회">
-        <span>회</span>
+        <select id="fVisitIntervalUnit" class="interval-select" aria-label="방문간격 주기">
+          <option value="">선택</option>
+          <option value="주">주</option>
+          <option value="월">월</option>
+        </select>
+        <select id="fVisitIntervalCount" class="interval-select" aria-label="방문간격 횟수">
+          <option value="">선택</option>
+          <option value="1">1회</option>
+          <option value="2">2회</option>
+          <option value="3">3회</option>
+          <option value="4">4회</option>
+          <option value="5">5회</option>
+          <option value="6">6회</option>
+          <option value="7">7회</option>
+          <option value="8">8회</option>
+          <option value="9">9회</option>
+          <option value="10">10회</option>
+          <option value="11">11회</option>
+          <option value="12">12회</option>
+          <option value="13">13회</option>
+          <option value="14">14회</option>
+        </select>
+        <input type="hidden" id="fVisitInterval" value="">
       </div>
     </div>
 
@@ -1860,8 +1889,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   var TEST_EXCLUSIVE = {};
   var EDU_CHIPS = ['건강상담', '건강관리', '가족상담', '낙상예방교육', '욕창관리교육', '복약지도', '관절구축 예방교육'];
   /* 교육·상담 관련 단어 매핑: 옛 표기·관련 단어 → 7개 현 표기(공백 변형 포함).
-     욕창예방·욕창드레싱·투약관리·구축예방운동 같은 처치처방 단순 표기와 혼동되지 않도록
-     욕창·복약·구축은 '교육'·'지도'가 붙은 경우만 매핑한다. */
+     교육 항목 자체의 옛 표기·관련 단어를 현 표기로 매핑한다.
+     ('욕창'·'구축예방' 같은 처치처방 단어에서의 자동 선택은 detectEduTokens 규칙이 담당한다) */
   var EDU_LEGACY = {
     '건강 상담': '건강상담',
     '건강 관리': '건강관리',
@@ -2600,7 +2629,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
 
   /* ---------------- draft ---------------- */
-  var DRAFT_VAL_IDS = ['fName', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval', 'fTreatmentTest', 'fInjection', 'fEducation', 'fMedication', 'fNutritionSpecial', 'fTubeCc', 'fTubeKcal', 'fGastrostomySize', 'fGastrostomyInterval', 'fCatheterSize', 'fCatheterInterval', 'fOxygenFlow', 'fTracheostomySize', 'fTracheostomyInterval', 'fWoundSite', 'fWoundFrequency', 'fSutureMonth', 'fSutureDay', 'fPuSite', 'fPuFreq', 'fPuFreqUnit', 'fOther'];
+  var DRAFT_VAL_IDS = ['fName', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval', 'fVisitIntervalUnit', 'fVisitIntervalCount', 'fTreatmentTest', 'fInjection', 'fEducation', 'fMedication', 'fNutritionSpecial', 'fTubeCc', 'fTubeKcal', 'fGastrostomySize', 'fGastrostomyInterval', 'fCatheterSize', 'fCatheterInterval', 'fOxygenFlow', 'fTracheostomySize', 'fTracheostomyInterval', 'fWoundSite', 'fWoundFrequency', 'fSutureMonth', 'fSutureDay', 'fPuSite', 'fPuFreq', 'fPuFreqUnit', 'fOther'];
   var draftTimer = null;
   function scheduleDraftSave() {
     clearTimeout(draftTimer);
@@ -2649,6 +2678,26 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       var el = $(id);
       if (el) el.value = digitsOnly(el.value, el.maxLength > 0 ? el.maxLength : 5);
     });
+    /* 방문간격 두 드롭다운(주/월 × 1~14회): 새 초안은 드롭다운 값을, 예전 초안(숫자만 저장)은 '주'로 복원 */
+    var ivUnitEl = $('fVisitIntervalUnit'), ivCountEl = $('fVisitIntervalCount'), ivHiddenEl = $('fVisitInterval');
+    if (ivUnitEl && ivCountEl && ivHiddenEl) {
+      if (ivUnitEl.value && ivCountEl.value) {
+        ivHiddenEl.value = digitsOnly(ivCountEl.value, 2);
+      } else if (ivUnitEl.value || ivCountEl.value) {
+        ivUnitEl.value = '';
+        ivCountEl.value = '';
+        ivHiddenEl.value = '';
+      } else {
+        var ivd = digitsOnly(ivHiddenEl.value, 2);
+        if (ivd && Number(ivd) >= 1 && Number(ivd) <= 14) {
+          ivUnitEl.value = '주';
+          ivCountEl.value = String(Number(ivd));
+          ivHiddenEl.value = String(Number(ivd));
+        } else {
+          ivHiddenEl.value = '';
+        }
+      }
+    }
   }
   function loadDraft() {
     var d = null;
@@ -4419,6 +4468,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     '질병명': 'disease',
     '상태/주호소': 'status',
     '필요처치처방': 'order',
+    '방문간격': 'interval',
     '필요처치검사': 'test',
     '주사/투약': 'injection',
     '교육/상담/의뢰': 'education',
@@ -4583,7 +4633,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
 
   /* 교육·상담·의뢰 관련 단어 감지: 7개 현 표기 중 해당하는 것만 반환한다.
-     욕창예방·욕창드레싱·투약관리·구축예방운동 같은 처치처방 표기는 매칭되지 않는다. */
+     욕창(욕창·욕창예방·욕창드레싱·욕창소독 등) → 욕창관리교육,
+     구축예방(구축예방·구축예방운동·관절구축 예방 등) → 관절구축 예방교육 자동 선택. */
   function detectEduTokens(text) {
     var out = [];
     var t = String(text == null ? '' : text);
@@ -4594,9 +4645,11 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     if (/건강[^,\n]{0,4}상담/.test(t)) add('건강상담');
     if (/건강[^,\n]{0,4}관리/.test(t)) add('건강관리');
     if (/낙상[^,\n]{0,6}예방/.test(t) || /낙상\s*교육/.test(t)) add('낙상예방교육');
-    if (/욕창[^,\n]{0,6}교육/.test(t)) add('욕창관리교육');
+    /* 욕창이 원문/의뢰 문구 어디든 있으면 욕창관리교육 자동 선택 */
+    if (/욕창/.test(t)) add('욕창관리교육');
     if (/복약/.test(t) || /투약\s*(지도|교육)/.test(t)) add('복약지도');
-    if (/관절구축[^,\n]{0,4}예방/.test(t) || /관절구축\s*교육/.test(t) || /구축\s*예방\s*교육/.test(t) || /구축\s*교육/.test(t)) add('관절구축 예방교육');
+    /* 구축예방이 있으면 관절구축 예방교육 자동 선택 */
+    if (/구축\s*예방/.test(t) || /관절구축\s*교육/.test(t) || /구축\s*교육/.test(t)) add('관절구축 예방교육');
     if (/가족[^,\n]{0,4}상담/.test(t) || /보호자[^,\n]{0,4}상담/.test(t) || /가족\s*교육/.test(t)) add('가족상담');
     return out;
   }
@@ -4623,7 +4676,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
 
   // 기존 환자·지시 입력값(체크박스·욕창·세부칸 포함)만 비운다. 발급번호·의료기관·의사·발급일은 유지.
   function clearPatientInputsForPaste() {
-    var ids = ['fName', 'fRrn1', 'fRrn2', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval',
+    var ids = ['fName', 'fRrn1', 'fRrn2', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval', 'fVisitIntervalUnit', 'fVisitIntervalCount',
       'fTreatmentTest', 'fInjection', 'fEducation', 'fMedication', 'fNutritionSpecial', 'fTubeCc', 'fTubeKcal',
       'fGastrostomySize', 'fGastrostomyInterval', 'fCatheterSize', 'fCatheterInterval', 'fOxygenFlow',
       'fTracheostomySize', 'fTracheostomyInterval', 'fWoundSite', 'fWoundFrequency', 'fSutureMonth', 'fSutureDay',
@@ -4634,6 +4687,27 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     $('fCopay').value = '';
     $('fPuFreqUnit').value = '주';
     document.querySelectorAll('input[data-svc]').forEach(function (cb) { cb.checked = false; });
+  }
+
+  /* 필요처치처방 글 끝에 붙은 방문간격 표기 추출: '(방문간격: 주 10회)', '방문간격: 월 3회', '(주 2회)', '주 10회' */
+  function extractTrailingInterval(raw) {
+    var s = String(raw == null ? '' : raw);
+    var patterns = [
+      /\s*[\(（]\s*방문\s*간격\s*[:：]?\s*(주|월)\s*\d{1,2}\s*회\s*[\)）]\s*$/,
+      /\s*방문\s*간격\s*[:：]?\s*(주|월)\s*\d{1,2}\s*회\s*$/,
+      /\s*[\(（]\s*(주|월)\s*\d{1,2}\s*회\s*[\)）]\s*$/,
+      /(?:^|[\s,;/(])(주|월)\s*\d{1,2}\s*회\s*$/
+    ];
+    for (var i = 0; i < patterns.length; i++) {
+      var m = patterns[i].exec(s);
+      if (!m) continue;
+      var pair = /(주|월)\s*(\d{1,2})/.exec(m[0]);
+      if (!pair) continue;
+      var cnt = Number(pair[2]);
+      if (cnt < 1 || cnt > 14) continue;
+      return { index: m.index, unit: pair[1], count: String(cnt) };
+    }
+    return null;
   }
 
   function applyRequestText(rawText) {
@@ -4704,16 +4778,30 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
 
     if (L.order) {
       var raw = L.order.replace(/\s+$/, '');
-      var im = /\s*[\(（]\s*방문\s*간격\s*[:：]?\s*주\s*(\d{1,2})\s*회\s*[\)）]\s*$/.exec(raw);
-      if (!im) im = /\s*방문\s*간격\s*[:：]?\s*주\s*(\d{1,2})\s*회\s*$/.exec(raw);
+      var im = extractTrailingInterval(raw);
       var orderText = raw;
       if (im) {
         orderText = raw.slice(0, im.index).trim();
-        var iv = digitsOnly(im[1], 2);
-        if (iv) { $('fVisitInterval').value = iv; count++; }
+        $('fVisitIntervalUnit').value = im.unit;
+        $('fVisitIntervalCount').value = im.count;
+        $('fVisitInterval').value = im.count;
+        count++;
       }
       orderText = normalizeTreatField(orderText);
       if (orderText) { $('fTreatmentOrder').value = orderText; count++; }
+    }
+
+    if (L.interval) {
+      var ivm = /(주|월)?\s*(\d{1,2})\s*회/.exec(String(L.interval).replace(/\s+/g, ' '));
+      if (ivm) {
+        var ivc = Number(ivm[2]);
+        if (ivc >= 1 && ivc <= 14) {
+          $('fVisitIntervalUnit').value = ivm[1] || '주';
+          $('fVisitIntervalCount').value = String(ivc);
+          $('fVisitInterval').value = String(ivc);
+          count++;
+        }
+      }
     }
 
     if (L.test) {
@@ -4799,7 +4887,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
 
   /* ---------------- clear ---------------- */
   function clearForm() {
-    var ids = ['fIssueSeq', 'fName', 'fRrn1', 'fRrn2', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval', 'fTreatmentTest', 'fInjection', 'fEducation', 'fMedication', 'fNutritionSpecial', 'fTubeCc', 'fTubeKcal', 'fGastrostomySize', 'fGastrostomyInterval', 'fCatheterSize', 'fCatheterInterval', 'fOxygenFlow', 'fTracheostomySize', 'fTracheostomyInterval', 'fWoundSite', 'fWoundFrequency', 'fSutureMonth', 'fSutureDay', 'fPuSite', 'fPuFreq', 'fOther'];
+    var ids = ['fIssueSeq', 'fName', 'fRrn1', 'fRrn2', 'fLtcNo', 'fDisease', 'fStatus', 'fTreatmentOrder', 'fVisitInterval', 'fVisitIntervalUnit', 'fVisitIntervalCount', 'fTreatmentTest', 'fInjection', 'fEducation', 'fMedication', 'fNutritionSpecial', 'fTubeCc', 'fTubeKcal', 'fGastrostomySize', 'fGastrostomyInterval', 'fCatheterSize', 'fCatheterInterval', 'fOxygenFlow', 'fTracheostomySize', 'fTracheostomyInterval', 'fWoundSite', 'fWoundFrequency', 'fSutureMonth', 'fSutureDay', 'fPuSite', 'fPuFreq', 'fOther'];
     ids.forEach(function (id) { var el = $(id); if (el) el.value = ''; });
     $('fGrade').value = '';
     $('fVisit').value = '';
@@ -4852,6 +4940,9 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       syncChipGroup($('eduChips'), EDU_CHIPS, t);
     } else if (id === 'fPuSite') {
       syncChipGroup($('puChips'), PU_CHIPS, t);
+    } else if (id === 'fVisitIntervalUnit' || id === 'fVisitIntervalCount') {
+      var ivU = $('fVisitIntervalUnit'), ivC = $('fVisitIntervalCount'), ivH = $('fVisitInterval');
+      if (ivU && ivC && ivH) ivH.value = (ivU.value && ivC.value) ? digitsOnly(ivC.value, 2) : '';
     }
     if (id === 'fPasteText') return; // 의뢰 문구 붙여넣기 칸은 초안에 저장하지 않는다(주민등록번호 포함 가능)
     if (t.matches && t.matches('input[data-svc]')) {
