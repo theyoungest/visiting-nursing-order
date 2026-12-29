@@ -3956,6 +3956,41 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     }, 30000);
   }
 
+  // PC 저장 위치 선택 창(File System Access API). 미지원이면 null(기존 다운로드 폴백).
+  // 취소(AbortError)는 { aborted: true }, 그 밖의 오류(SecurityError·NotAllowedError 등)는 null을 돌려 기존 다운로드로 폴백한다.
+  function openSavePicker(fileName, mimeType, ext, desc) {
+    if (typeof window.showSaveFilePicker !== 'function') return null;
+    var acceptObj = {};
+    acceptObj[mimeType] = [ext];
+    var p;
+    try {
+      p = window.showSaveFilePicker({
+        suggestedName: fileName,
+        types: [{ description: desc, accept: acceptObj }]
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return Promise.resolve({ aborted: true });
+      return null;
+    }
+    return Promise.resolve(p).then(function (handle) {
+      return { handle: handle };
+    }).catch(function (err) {
+      if (err && err.name === 'AbortError') return { aborted: true };
+      return null;
+    });
+  }
+
+  function writeFileHandle(handle, data) {
+    return handle.createWritable().then(function (w) {
+      return w.write(data).then(function () {
+        return w.close();
+      }, function (err) {
+        try { if (w.abort) w.abort(); } catch (e) {}
+        throw err;
+      });
+    });
+  }
+
   // PC/모바일 판별: iPhone·iPad·iPod·Android UA 또는 터치 기반 iPadOS(MacIntel + maxTouchPoints>1)를 모바일로 본다.
   // 그 외(Windows·macOS·Linux 데스크톱 브라우저)는 PC.
   function isMobileDevice() {
@@ -3990,8 +4025,32 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   function sharePdf() {
     if (state.busy) return;
     if (!state.template) { noTemplateDialog(); return; }
+    // PC 지원 브라우저(Chrome·Edge 등)는 클릭 직후(사용자 제스처 유지) 저장 위치 선택 창을 먼저 연다.
+    // 모바일은 기존 공유 시트 경로를 그대로 쓴다.
+    var picker = (!isMobileDevice() && typeof window.showSaveFilePicker === 'function')
+      ? openSavePicker(makeFileName(collectState()), 'application/pdf', '.pdf', 'PDF 문서')
+      : null;
+    if (picker && typeof picker.then === 'function') {
+      return picker.then(function (picked) {
+        if (picked && picked.aborted) { setBusy(false); return; }
+        return runSharePdf(picked && picked.handle ? picked.handle : null);
+      });
+    }
+    return runSharePdf(null);
+  }
+
+  function runSharePdf(handle) {
     setBusy(true, 'pdf');
     generatePdf().then(function (res) {
+      if (handle) {
+        return writeFileHandle(handle, res.bytes).then(function () {
+          toast('PDF 파일을 저장했습니다');
+        }).catch(function () {
+          // 선택한 위치에 저장하지 못하면 기존처럼 다운로드 폴더로 내려받는다.
+          downloadBytes(res.bytes, res.fileName);
+          toast('PDF 파일을 내려받았습니다');
+        });
+      }
       var blob = new Blob([res.bytes], { type: 'application/pdf' });
       var file;
       try {
@@ -4138,12 +4197,35 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   function shareImage() {
     if (state.busy) return;
     if (!state.template) { noTemplateDialog(); return; }
+    // PC 지원 브라우저는 클릭 직후 저장 위치 선택 창을 먼저 연다(모바일은 기존 공유 시트 유지).
+    var picker = (!isMobileDevice() && typeof window.showSaveFilePicker === 'function')
+      ? openSavePicker(makeImageFileName(collectState()), 'image/png', '.png', 'PNG 이미지')
+      : null;
+    if (picker && typeof picker.then === 'function') {
+      return picker.then(function (picked) {
+        if (picked && picked.aborted) { setBusy(false); return; }
+        return runShareImage(picked && picked.handle ? picked.handle : null);
+      });
+    }
+    return runShareImage(null);
+  }
+
+  function runShareImage(handle) {
     setBusy(true, 'image');
     ensurePreviewFont().then(function () {
       return (document.fonts && document.fonts.ready) ? document.fonts.ready : null;
     }).then(renderShareCanvas).then(function (canvas) {
       return canvasToBlob(canvas).then(function (blob) {
         var fileName = makeImageFileName(collectState());
+        if (handle) {
+          return writeFileHandle(handle, blob).then(function () {
+            toast('이미지 파일을 저장했습니다');
+          }).catch(function () {
+            // 선택한 위치에 저장하지 못하면 기존처럼 다운로드 폴더로 내려받는다.
+            downloadBlob(blob, fileName);
+            toast('이미지 파일을 내려받았습니다');
+          });
+        }
         var file;
         try {
           file = new File([blob], fileName, { type: 'image/png' });
