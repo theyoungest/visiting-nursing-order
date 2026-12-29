@@ -1374,10 +1374,11 @@ details[open] .chev { transform: rotate(180deg); }
       <textarea id="fInjection" rows="2" placeholder="예: 주 1회 근육주사"></textarea>
     </label>
 
-    <label class="field">
-      <span class="field-label">교육 · 상담 · 의뢰</span>
-      <textarea id="fEducation" rows="2" placeholder="예: 당뇨 식이 교육"></textarea>
-    </label>
+    <div class="field">
+      <span class="field-label">교육 · 상담 · 의뢰 <span class="field-hint">칩을 누르면 아래 칸에 추가됩니다</span></span>
+      <div class="chips" id="eduChips" role="group" aria-label="교육·상담·의뢰 칩"></div>
+      <textarea id="fEducation" rows="2" placeholder="예: 당뇨 식이 교육" aria-label="교육·상담·의뢰"></textarea>
+    </div>
 
     <label class="field">
       <span class="field-label">투여중인 약제 용량 · 용법</span>
@@ -1857,6 +1858,45 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   };
   // 상호 배타 쌍은 칩 정리(2026-12-29)로 빈 목록 — 옛 표기는 별칭으로 현 표기에 합쳐진다
   var TEST_EXCLUSIVE = {};
+  var EDU_CHIPS = ['건강상담', '건강관리', '가족상담', '낙상예방교육', '욕창관리교육', '복약지도', '관절구축 예방교육'];
+  /* 교육·상담 관련 단어 매핑: 옛 표기·관련 단어 → 7개 현 표기(공백 변형 포함).
+     욕창예방·욕창드레싱·투약관리·구축예방운동 같은 처치처방 단순 표기와 혼동되지 않도록
+     욕창·복약·구축은 '교육'·'지도'가 붙은 경우만 매핑한다. */
+  var EDU_LEGACY = {
+    '건강 상담': '건강상담',
+    '건강 관리': '건강관리',
+    '가족 상담': '가족상담',
+    '보호자상담': '가족상담',
+    '보호자 상담': '가족상담',
+    '가족교육': '가족상담',
+    '가족 교육': '가족상담',
+    '낙상 예방 교육': '낙상예방교육',
+    '낙상예방 교육': '낙상예방교육',
+    '낙상교육': '낙상예방교육',
+    '낙상 교육': '낙상예방교육',
+    '낙상예방': '낙상예방교육',
+    '낙상 예방': '낙상예방교육',
+    '욕창 관리 교육': '욕창관리교육',
+    '욕창관리 교육': '욕창관리교육',
+    '욕창예방교육': '욕창관리교육',
+    '욕창 예방 교육': '욕창관리교육',
+    '욕창교육': '욕창관리교육',
+    '욕창 교육': '욕창관리교육',
+    '복약 지도': '복약지도',
+    '복약교육': '복약지도',
+    '복약 교육': '복약지도',
+    '투약지도': '복약지도',
+    '투약 지도': '복약지도',
+    '투약교육': '복약지도',
+    '투약 교육': '복약지도',
+    '관절구축예방교육': '관절구축 예방교육',
+    '관절구축 교육': '관절구축 예방교육',
+    '관절구축교육': '관절구축 예방교육',
+    '구축예방교육': '관절구축 예방교육',
+    '구축 예방 교육': '관절구축 예방교육',
+    '구축교육': '관절구축 예방교육',
+    '구축 교육': '관절구축 예방교육'
+  };
   var PU_CHIPS = ['미골부', '천추부', '둔부', '대퇴부', '종골부', '견갑부', '장골부'];
 
   var FIELD_DEFS = {
@@ -2592,6 +2632,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     if (to) to.value = normalizeTreatField(to.value);
     var tt = $('fTreatmentTest');
     if (tt) tt.value = normalizeTestField(tt.value);
+    var ed = $('fEducation');
+    if (ed) ed.value = normalizeEduField(ed.value);
     ['fGastrostomySize', 'fCatheterSize', 'fTracheostomySize'].forEach(function (id) {
       var el = $(id); if (el) el.value = digitsOnly(el.value, 3);
     });
@@ -2783,7 +2825,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   function kwIsHangul(ch) { return !!ch && /[가-힣]/.test(ch); }
   function kwIsLatin(ch) { return !!ch && /[A-Za-z]/.test(ch); }
   function kwRegexChar(ch) { return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-  function buildKeywordAliasNormalizer(aliases, canonical) {
+  function buildKeywordAliasNormalizer(aliases, canonical, skipBoundary) {
     var entries = [], seen = {};
     function addEntry(text, target, isCanonical) {
       var key = kwCompact(text);
@@ -2806,7 +2848,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
       return orig.replace(re, function (match, offset, whole) {
         var e = lookup[kwCompact(match)];
         if (!e) return match;
-        if (!e.canonical) {
+        if (!e.canonical && !skipBoundary) {
           var prev = offset > 0 ? whole.charAt(offset - 1) : '';
           var next = offset + match.length < whole.length ? whole.charAt(offset + match.length) : '';
           if (kwIsHangul(e.text.charAt(0)) && kwIsHangul(prev)) return match;
@@ -2820,6 +2862,8 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
   var normalizeTreatLegacy = buildKeywordAliasNormalizer(TREAT_LEGACY, TREAT_CHIPS);
   var normalizeTestLegacy = buildKeywordAliasNormalizer(TEST_LEGACY, TEST_CHIPS);
+  /* 교육·상담 관련 단어는 '보호자상담을'처럼 조사가 붙어도 현 표기로 바꾸도록 낱말 경계 제한을 두지 않는다 */
+  var normalizeEduLegacy = buildKeywordAliasNormalizer(EDU_LEGACY, EDU_CHIPS, true);
   function dedupeKeywordTokens(str) {
     var out = String(str == null ? '' : str).split(/\n/).map(function (line) {
       var seen = {}, kept = [], dup = false;
@@ -2839,10 +2883,28 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
   }
   function normalizeTreatField(str) { return dedupeKeywordTokens(normalizeTreatLegacy(str)); }
   function normalizeTestField(str) { return dedupeKeywordTokens(normalizeTestLegacy(str)); }
+  function normalizeEduField(str) { return dedupeKeywordTokens(normalizeEduLegacy(str)); }
+  /* 교육·상담·의뢰 칸 값 정리: 기존 문구(현 표기로 매핑) 뒤에 감지된 칩 항목을 중복 없이 추가한다 */
+  function mergeEduField(baseText, tokens) {
+    var out = [];
+    function add(t) {
+      var k = kwCompact(t);
+      if (!k) return;
+      for (var i = 0; i < out.length; i++) { if (kwCompact(out[i]) === k) return; }
+      out.push(String(t).trim());
+    }
+    String(baseText == null ? '' : baseText).split(/[,\n，、]/).forEach(function(part) {
+      var t = part.trim();
+      if (t) add(normalizeEduLegacy(t));
+    });
+    (tokens || []).forEach(function(k) { add(k); });
+    return out.join(', ');
+  }
   function normalizeKeywordFieldById(textarea) {
     if (!textarea) return;
     if (textarea.id === 'fTreatmentOrder') textarea.value = normalizeTreatField(textarea.value);
     else if (textarea.id === 'fTreatmentTest') textarea.value = normalizeTestField(textarea.value);
+    else if (textarea.id === 'fEducation') textarea.value = normalizeEduField(textarea.value);
   }
   function toggleChipToken(textarea, token, exclusive) {
     normalizeKeywordFieldById(textarea);
@@ -2883,6 +2945,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     var rawVal = textarea.value;
     if (textarea.id === 'fTreatmentOrder') rawVal = normalizeTreatLegacy(rawVal);
     else if (textarea.id === 'fTreatmentTest') rawVal = normalizeTestLegacy(rawVal);
+    else if (textarea.id === 'fEducation') rawVal = normalizeEduLegacy(rawVal);
     var arr = getTokens(rawVal);
     Array.prototype.forEach.call(container.querySelectorAll('.chip'), function (b) {
       var on = arr.some(function (t) { return tokEq(t, b.dataset.token); });
@@ -4519,6 +4582,33 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     return arr;
   }
 
+  /* 교육·상담·의뢰 관련 단어 감지: 7개 현 표기 중 해당하는 것만 반환한다.
+     욕창예방·욕창드레싱·투약관리·구축예방운동 같은 처치처방 표기는 매칭되지 않는다. */
+  function detectEduTokens(text) {
+    var out = [];
+    var t = String(text == null ? '' : text);
+    var norm = normalizeEduLegacy(t);
+    var cnorm = kwCompact(norm);
+    function add(k) { if (out.indexOf(k) < 0) out.push(k); }
+    EDU_CHIPS.forEach(function(k) { if (cnorm.indexOf(kwCompact(k)) >= 0) add(k); });
+    if (/건강[^,\n]{0,4}상담/.test(t)) add('건강상담');
+    if (/건강[^,\n]{0,4}관리/.test(t)) add('건강관리');
+    if (/낙상[^,\n]{0,6}예방/.test(t) || /낙상\s*교육/.test(t)) add('낙상예방교육');
+    if (/욕창[^,\n]{0,6}교육/.test(t)) add('욕창관리교육');
+    if (/복약/.test(t) || /투약\s*(지도|교육)/.test(t)) add('복약지도');
+    if (/관절구축[^,\n]{0,4}예방/.test(t) || /관절구축\s*교육/.test(t) || /구축\s*예방\s*교육/.test(t) || /구축\s*교육/.test(t)) add('관절구축 예방교육');
+    if (/가족[^,\n]{0,4}상담/.test(t) || /보호자[^,\n]{0,4}상담/.test(t) || /가족\s*교육/.test(t)) add('가족상담');
+    return out;
+  }
+  /* 의뢰 문구 전체(모든 줄)에서 교육·상담 관련 단어를 감지한다(중복 제거) */
+  function collectEduFromText(text) {
+    var found = [];
+    String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n').forEach(function(line) {
+      detectEduTokens(line).forEach(function(k) { if (found.indexOf(k) < 0) found.push(k); });
+    });
+    return found;
+  }
+
   function parseRequestText(text) {
     var lines = {};
     var order = [];
@@ -4632,7 +4722,9 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     }
 
     if (L.injection) { $('fInjection').value = L.injection; count++; }
-    if (L.education) { $('fEducation').value = L.education; count++; }
+    var eduDetected = collectEduFromText(text);
+    var eduMerged = mergeEduField(L.education || '', eduDetected);
+    if (eduMerged) { $('fEducation').value = eduMerged; count++; }
     if (L.medication) { $('fMedication').value = L.medication; count++; }
 
     if (L.services) {
@@ -4670,6 +4762,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     refreshSvcItems();
     syncChipGroup($('treatChips'), TREAT_CHIPS, $('fTreatmentOrder'));
     syncChipGroup($('testChips'), TEST_CHIPS, $('fTreatmentTest'));
+    syncChipGroup($('eduChips'), EDU_CHIPS, $('fEducation'));
     syncChipGroup($('puChips'), PU_CHIPS, $('fPuSite'));
     updateIssuePreview();
     saveDraft(); // 주민등록번호는 초안에 저장되지 않는다(DRAFT_VAL_IDS에 없음)
@@ -4725,6 +4818,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     refreshSvcItems();
     syncChipGroup($('treatChips'), TREAT_CHIPS, $('fTreatmentOrder'));
     syncChipGroup($('testChips'), TEST_CHIPS, $('fTreatmentTest'));
+    syncChipGroup($('eduChips'), EDU_CHIPS, $('fEducation'));
     syncChipGroup($('puChips'), PU_CHIPS, $('fPuSite'));
     updateIssuePreview();
     saveDraft();
@@ -4753,6 +4847,9 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     } else if (id === 'fTreatmentTest') {
       if (e.type === 'change') normalizeKeywordFieldById(t);
       syncChipGroup($('testChips'), TEST_CHIPS, t);
+    } else if (id === 'fEducation') {
+      if (e.type === 'change') normalizeKeywordFieldById(t);
+      syncChipGroup($('eduChips'), EDU_CHIPS, t);
     } else if (id === 'fPuSite') {
       syncChipGroup($('puChips'), PU_CHIPS, t);
     }
@@ -5116,6 +5213,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     buildGradeChips();
     buildChipGroup($('treatChips'), TREAT_CHIPS, $('fTreatmentOrder'), null);
     buildChipGroup($('testChips'), TEST_CHIPS, $('fTreatmentTest'), TEST_EXCLUSIVE);
+    buildChipGroup($('eduChips'), EDU_CHIPS, $('fEducation'), null);
     buildChipGroup($('puChips'), PU_CHIPS, $('fPuSite'), null);
     $('fIssueDate').value = todayStr();
 
@@ -5141,6 +5239,7 @@ window.NOW_FALLBACK = {"pageW":595,"pageH":841,"rects":{"issue_no":{"x":100.0,"y
     refreshSvcItems();
     syncChipGroup($('treatChips'), TREAT_CHIPS, $('fTreatmentOrder'));
     syncChipGroup($('testChips'), TEST_CHIPS, $('fTreatmentTest'));
+    syncChipGroup($('eduChips'), EDU_CHIPS, $('fEducation'));
     syncChipGroup($('puChips'), PU_CHIPS, $('fPuSite'));
     updateIssuePreview();
     updateSignPreview();
